@@ -1,0 +1,4 @@
+# Reels GitHub Release me jati hain, git me nahi
+reels/
+*.mp4
+__pycache__/

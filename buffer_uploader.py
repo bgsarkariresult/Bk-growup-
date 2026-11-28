@@ -5,13 +5,13 @@ Buffer Reel Uploader (BK GrowUp)
 Bot jo Shorts/reel YouTube par daalta hai, wahi reel Buffer par bhi jati hai.
 
 Do hisse:
-1. queue_reel(video_path, caption)  -> bot (run_shorts_pipeline) isse reel ko reels/ folder me rakhta hai.
-2. python buffer_uploader.py        -> workflow ka step: reels/ ki nayi reels Buffer API se post karta hai.
+1. queue_reel(video_path, caption)  -> bot (run_shorts_pipeline) isse reel ko local reels/ folder me rakhta hai.
+2. python buffer_uploader.py        -> workflow ka step: reel ko GitHub Release me daalta hai aur Buffer par post karta hai.
 
-Buffer file upload nahi leta, sirf public URL leta hai. Repo public hai, isliye
-reels/reel_X.mp4 -> https://raw.githubusercontent.com/<owner>/<repo>/<branch>/reels/reel_X.mp4
+Buffer file upload nahi leta, sirf public URL leta hai. Video git me commit NAHI hota:
+https://github.com/<owner>/<repo>/releases/download/reels/reel_X.mp4
 
-Purani reels (7 din se zyada) apne aap delete ho jati hain, taaki repo bhari na ho.
+7 din se purani reels Release se apne aap delete ho jati hain.
 """
 import json
 import os
@@ -28,7 +28,9 @@ REELS_DIR = Path("reels")
 STATE_FILE = Path("uploaded.json")
 
 KEEP_DAYS = 7
-MAX_FILE_MB = 95  # GitHub 100MB se badi file push nahi hone deta
+RELEASE_TAG = "reels"
+GITHUB_API = "https://api.github.com"
+MAX_FILE_MB = 95  # Reel ke liye safe limit
 MAX_CAPTION = 2000  # Instagram caption limit 2200
 
 MUTATION = """
@@ -52,7 +54,7 @@ def _cfg():
         "others": [c.strip() for c in os.environ.get("BUFFER_OTHER_CHANNEL_IDS", "").split(",") if c.strip()],
         "mode": os.environ.get("BUFFER_MODE", "").strip() or "addToQueue",
         "repo": os.environ.get("GITHUB_REPOSITORY", ""),
-        "branch": os.environ.get("GITHUB_REF_NAME", "main") or "main",
+        "gh_token": os.environ.get("GITHUB_TOKEN", "").strip(),
     }
 
 
@@ -73,7 +75,7 @@ def send_telegram(message):
 # Part 1: bot se call hota hai
 # ------------------------------------------------------------------
 def queue_reel(video_path, caption):
-    """Reel ko reels/ me rakhta hai (workflow baad me commit + Buffer par post karega).
+    """Reel ko reels/ me rakhta hai (workflow ka agla step Release me daal kar Buffer par post karega).
     BUFFER_API_KEY set na ho to kuch nahi karta."""
     if not os.environ.get("BUFFER_API_KEY", "").strip():
         send_telegram("⚠️ BUFFER_API_KEY secret nahi mila (ya workflow ke 'Run Job Bot' step me pass nahi hua), isliye reel Buffer ke liye queue nahi hui.")
@@ -103,6 +105,77 @@ def load_state():
 
 def save_state(state):
     STATE_FILE.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def _gh(token, method, url, **kwargs):
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+    headers.update(kwargs.pop("headers", {}))
+    kwargs.setdefault("timeout", 60)
+    return requests.request(method, url, headers=headers, **kwargs)
+
+
+def get_release(repo, token):
+    """"reels" release lautata hai, na ho to bana deta hai."""
+    base = f"{GITHUB_API}/repos/{repo}/releases"
+    r = _gh(token, "GET", f"{base}/tags/{RELEASE_TAG}")
+    if r.status_code == 404:
+        r = _gh(token, "POST", base, json={
+            "tag_name": RELEASE_TAG,
+            "name": "Reels (auto)",
+            "body": "Buffer ke liye reels. 7 din baad apne aap delete hoti hain.",
+            "prerelease": True,
+        })
+        if r.status_code == 422:  # doosre run ne abhi bana di
+            r = _gh(token, "GET", f"{base}/tags/{RELEASE_TAG}")
+    if r.status_code not in (200, 201):
+        raise RuntimeError(f"Release nahi mila/bana: HTTP {r.status_code}: {r.text[:300]}")
+    return r.json()
+
+
+def list_assets(repo, token, release_id):
+    """{file_name: asset} - saare pages."""
+    assets = {}
+    page = 1
+    while True:
+        r = _gh(token, "GET", f"{GITHUB_API}/repos/{repo}/releases/{release_id}/assets",
+                params={"per_page": 100, "page": page})
+        if r.status_code != 200:
+            raise RuntimeError(f"Release assets list fail: HTTP {r.status_code}: {r.text[:300]}")
+        batch = r.json()
+        assets.update({a["name"]: a for a in batch})
+        if len(batch) < 100:
+            return assets
+        page += 1
+
+
+def delete_asset(repo, token, asset):
+    r = _gh(token, "DELETE", f"{GITHUB_API}/repos/{repo}/releases/assets/{asset['id']}")
+    return r.status_code in (204, 404)
+
+
+def upload_asset(repo, token, release, path, content_type, tries=3):
+    """File ko release me upload karta hai aur asset lautata hai."""
+    upload_url = release["upload_url"].split("{")[0]
+    error = ""
+    for i in range(tries):
+        try:
+            # adhoora ya purana same naam wala asset ho to pehle hatao
+            old = list_assets(repo, token, release["id"]).get(path.name)
+            if old:
+                if old.get("state") == "uploaded" and old.get("size") == path.stat().st_size:
+                    return old
+                delete_asset(repo, token, old)
+            with path.open("rb") as fh:
+                r = _gh(token, "POST", upload_url, params={"name": path.name}, data=fh,
+                        headers={"Content-Type": content_type}, timeout=600)
+            if r.status_code == 201:
+                return r.json()
+            error = f"HTTP {r.status_code}: {r.text[:300]}"
+        except (requests.RequestException, RuntimeError) as e:
+            error = str(e)
+        print(f"  Upload retry {i + 1}/{tries}: {error}")
+        time.sleep(10)
+    raise RuntimeError(f"{path.name} upload fail: {error}")
 
 
 def wait_until_public(url, tries=12, delay=10):
@@ -209,16 +282,19 @@ def create_post(api_key, mode, channel_id, video_url, caption, service):
     return False, result.get("message", "unknown error")
 
 
-def cleanup_old(state):
-    """7 din se purani reels (naam me unix time hai) delete + state se hatao."""
+def cleanup_old(repo, token, assets, state):
+    """7 din se purani reels (naam me unix time hai) Release + state se hatao."""
     cutoff = time.time() - KEEP_DAYS * 86400
-    for f in list(REELS_DIR.glob("reel_*.mp4")):
-        m = re.match(r"reel_(\d+)\.mp4$", f.name)
+    for name, asset in list(assets.items()):
+        m = re.match(r"reel_(\d+)\.(mp4|txt)$", name)
         if m and int(m.group(1)) < cutoff:
-            f.unlink(missing_ok=True)
-            f.with_suffix(".txt").unlink(missing_ok=True)
-            state.pop(f.name, None)
-            print(f"🧹 Purani reel hata di: {f.name}")
+            if delete_asset(repo, token, asset):
+                assets.pop(name)
+                print(f"🧹 Purani file hata di: {name}")
+    for name in list(state):
+        m = re.match(r"reel_(\d+)\.mp4$", name)
+        if m and int(m.group(1)) < cutoff and name not in assets:
+            state.pop(name)
 
 
 def main():
@@ -227,8 +303,31 @@ def main():
     state = load_state()
     original_state = json.dumps(state, sort_keys=True)
 
+    repo, token = cfg["repo"], cfg["gh_token"]
+    if not repo or not token:
+        send_telegram("⚠️ GITHUB_TOKEN / GITHUB_REPOSITORY nahi mila, reel Buffer par nahi gayi.")
+        return 0
+    release = get_release(repo, token)
+    assets = list_assets(repo, token, release["id"])
+
+    # Is run ki nayi reels Release me daalo (jo state me pehle se hain unhe chhod do)
+    for f in sorted(REELS_DIR.glob("reel_*.mp4")):
+        if f.name in state:
+            continue
+        try:
+            caption_file = f.with_suffix(".txt")
+            if caption_file.exists():
+                assets[caption_file.name] = upload_asset(repo, token, release, caption_file, "text/plain")
+            assets[f.name] = upload_asset(repo, token, release, f, "video/mp4")
+            state[f.name] = []
+            save_state(state)
+        except Exception as e:
+            send_telegram(f"❌ Reel GitHub Release me upload nahi hui:\n{e}")
+
     # "ALL" = us reel ke saare channels par post ho chuki
-    pending = [f for f in sorted(REELS_DIR.glob("reel_*.mp4")) if "ALL" not in state.get(f.name, [])]
+    pending = [assets[n] for n in sorted(assets)
+               if re.match(r"reel_\d+\.mp4$", n) and assets[n].get("state") == "uploaded"
+               and "ALL" not in state.get(n, [])]
 
     channels = []
     if not pending:
@@ -249,15 +348,23 @@ def main():
             else:
                 print("Channels: " + ", ".join(name for _i, _g, name in channels))
 
-    for f in pending:
-        caption_file = f.with_suffix(".txt")
-        caption = caption_file.read_text(encoding="utf-8").strip() if caption_file.exists() else "New reel"
-        url = f"https://raw.githubusercontent.com/{cfg['repo']}/{cfg['branch']}/reels/{f.name}"
-        print(f"Buffer upload: {f.name}")
+    for asset in pending:
+        name_mp4 = asset["name"]
+        caption = "New reel"
+        caption_asset = assets.get(name_mp4[:-4] + ".txt")
+        if caption_asset:
+            r = requests.get(caption_asset["browser_download_url"], timeout=60)
+            if r.status_code != 200:
+                send_telegram(f"❌ Buffer: caption download nahi hua ({name_mp4}), agle run me dobara.")
+                continue
+            r.encoding = "utf-8"
+            caption = r.text.strip()
+        url = asset["browser_download_url"]
+        print(f"Buffer upload: {name_mp4}")
         if not wait_until_public(url):
             send_telegram(f"❌ Buffer: reel ka public URL ready nahi hua:\n{url}")
             continue
-        done = [c for c in state.get(f.name, []) if c != "ALL"]
+        done = [c for c in state.get(name_mp4, []) if c != "ALL"]
         for channel_id, service, name in channels:
             if channel_id in done:
                 continue
@@ -269,10 +376,10 @@ def main():
                 send_telegram(f"❌ Buffer post fail ({name}):\n{info}")
         if all(cid in done for cid, _g, _n in channels):
             done.append("ALL")
-        state[f.name] = done
+        state[name_mp4] = done
         save_state(state)
 
-    cleanup_old(state)
+    cleanup_old(repo, token, assets, state)
     if json.dumps(state, sort_keys=True) != original_state:
         save_state(state)
     return 0
