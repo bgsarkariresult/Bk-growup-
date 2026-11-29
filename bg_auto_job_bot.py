@@ -9,6 +9,7 @@ import textwrap
 from bs4 import BeautifulSoup
 from g4f.client import Client
 import edge_tts
+import kokoro_voice
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 # ==========================================
@@ -46,13 +47,14 @@ CTA_SPOKEN = "अगर ये फॉर्म आपको भरवाना �
 CTA_BAR_TEXT = "फॉर्म भरवाने के लिए WhatsApp करें"
 CTA_DESCRIPTION = f"📲 फॉर्म भरवाने के लिए WhatsApp करें: {CTA_NUMBER}"
 
-LONG_VIDEO_MAX_SECONDS = 300   # pehle 240 tha — script lambi ho to aakhri CTA kat na jaye
+LONG_VIDEO_MAX_SECONDS = 420   # script lambi ho to aakhri CTA kat na jaye
 LONG_CTA_SECONDS = 10          # lambi video me aakhri itne second CTA patti dikhegi
 SHORTS_MAX_SECONDS = 59        # Shorts hamesha 1 minute se kam
 SHORTS_CTA_SECONDS = 7         # Shorts me aakhri itne second CTA patti dikhegi
-SHORTS_VOICE_SPEED = 1.5       # Shorts ki awaaz itni guna tez (1.0 = normal)
-SHORTS_MAX_WORDS = 100         # CTA se pehle ki script; 1.5x speed par kul awaaz ~25-35 second rahegi
-SHORTS_MAX_WORDS_NO_CTA = 120  # jab CTA nahi hota (Result/Admit Card) tab script thodi lambi, taaki awaaz 25-35 sec rahe
+SHORTS_VOICE_SPEED = 1.25      # Shorts/Reel ki awaaz itni guna tez (1.0 = normal)
+LONG_VOICE_SPEED = 1.1         # lambi video ki awaaz ki speed
+SHORTS_MAX_WORDS = 100         # CTA se pehle ki script; SHORTS_MAX_SECONDS ke andar rehna chahiye
+SHORTS_MAX_WORDS_NO_CTA = 120  # jab CTA nahi hota (Result/Admit Card) tab script thodi lambi, SHORTS_MAX_SECONDS ke andar
 CTA_CONTENT_TYPES = ('vacancy',)  # WhatsApp CTA sirf Apply/Vacancy post par — Result/Admit Card par nahi
 
 
@@ -318,7 +320,7 @@ def generate_youtube_assets(title, content, max_retries=3):
     4. SCRIPT LENGTH & WORD COUNT: The script MUST be 500 to 650 words long to guarantee a video length of 3 to 4 minutes when spoken.
     5. PARAGRAPHS: Write the script broken down into clear, readable paragraphs (3 to 5 sentences per paragraph).
     6. TITLES: Create 3 high-CTR, viral, clickbait Hindi/Hinglish titles with emojis. Do NOT include site header names like 'BG_ALL_GOVT_JOB' in titles.
-    7. SHORTS SCRIPT: Also write a separate YouTube Shorts script of {shorts_words} words ONLY (about 30 seconds when spoken after the audio is sped up 1.5x). Start with a shocking one-line hook, give only the most important facts (post name, key date/seats/last date), single paragraph, no greeting, NO goodbye line and NO phone/WhatsApp/contact line (the closing call-to-action is added automatically).
+    7. SHORTS SCRIPT: Also write a separate YouTube Shorts script of {shorts_words} words ONLY (about 35-45 seconds when spoken at 1.25x speed). Start with a shocking one-line hook, give only the most important facts (post name, key date/seats/last date), single paragraph, no greeting, NO goodbye line and NO phone/WhatsApp/contact line (the closing call-to-action is added automatically).
     8. SHORTS TITLE: One viral Hindi/Hinglish title with emojis, max 70 characters, and it MUST end with #Shorts.
     9. Do NOT write any phone number / WhatsApp / contact call-to-action at the end of the long video_script either; it is added automatically.
 
@@ -443,7 +445,7 @@ def generate_youtube_assets(title, content, max_retries=3):
     return None
 
 # ==========================================
-# 4b. Shorts Script Builder (25-35 sec target)
+# 4b. Shorts Script Builder
 # ==========================================
 def trim_to_words(text, max_words):
     """Text ko max_words tak chhota karta hai; koshish karta hai ki vaakya poora ho (।!? par ruke)."""
@@ -513,116 +515,19 @@ def split_script_into_chunks(script, max_chars=MAX_CHUNK_CHARACTERS):
 
 
 # ==========================================
-# 6. OpenAI.fm Direct API + Edge TTS Fallback (FIXED)
+# 6. Voice: Kokoro (main) + Edge TTS (backup)
 # ==========================================
-# OpenAI.fm 429 (Too Many Requests) se bachne ke settings
-FABLE_CHUNK_GAP_SECONDS = 12             # OpenAI.fm ko requests ke beech zyada breathing room
-FABLE_BACKOFF_SECONDS = [45, 90, 180]    # 429 par progressive cooldown; Retry-After ko priority
-FABLE_MAX_RETRIES = 3
 EDGE_TTS_MAX_RETRIES = 4
 EDGE_TTS_RETRY_DELAYS = [8, 20, 40]
 EDGE_TTS_CHUNK_GAP_SECONDS = 3
-FABLE_BLOCKED = False                    # persistent 429/error par is run ke liye Fable circuit-break
 
 
-class OpenAIFmRateLimited(Exception):
-    """OpenAI.fm ne 429 (Too Many Requests) diya."""
-    def __init__(self, retry_after=None):
-        super().__init__("OpenAI.fm 429 rate limit")
-        self.retry_after = retry_after
-
-
-def _retry_after_seconds(response):
-    """Retry-After ko seconds ya HTTP-date dono formats me padhe."""
-    raw = response.headers.get("Retry-After", "")
-    try:
-        return max(0, int(float(raw)))
-    except (TypeError, ValueError):
-        pass
-    try:
-        from email.utils import parsedate_to_datetime
-        retry_at = parsedate_to_datetime(raw)
-        return max(0, int(retry_at.timestamp() - time.time()))
-    except Exception:
-        return None
-
-
-def generate_fable_voice_openai_fm(text_chunk, output_path):
-    """
-    Direct call to openai.fm/api/generate — reliable full audio download.
-    Playwright network interception was capturing only partial chunks.
-    429 aane par OpenAIFmRateLimited raise karta hai (caller ruk kar dobara try karta hai).
-    """
-    try:
-        url = "https://www.openai.fm/api/generate"
-
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
-            "Origin": "https://www.openai.fm",
-            "Referer": "https://www.openai.fm/",
-            "Accept": "*/*",
-        }
-
-        # Primary: POST with form-data
-        files = {
-            "input": (None, text_chunk),
-            "voice": (None, "fable"),
-            "prompt": (None, "Speak clearly in a natural, friendly Indian Hindi male tone. Moderate pace, clear pronunciation."),
-            "vibe": (None, "audio")
-        }
-
-        response = requests.post(url, files=files, headers=headers, timeout=90, stream=True)
-        if response.status_code == 429:
-            # 429 par GET request bilkul mat bhejo; response close karke caller cooldown karega.
-            retry_after = _retry_after_seconds(response)
-            response.close()
-            raise OpenAIFmRateLimited(retry_after)
-
-        # Fallback to GET if POST fails
-        if response.status_code != 200:
-            params = {
-                "input": text_chunk,
-                "voice": "fable",
-                "prompt": "Speak clearly in a natural, friendly Indian Hindi male tone. Moderate pace, clear pronunciation."
-            }
-            response = requests.get(url, params=params, headers=headers, timeout=90, stream=True)
-            if response.status_code == 429:
-                retry_after = _retry_after_seconds(response)
-                response.close()
-                raise OpenAIFmRateLimited(retry_after)
-
-        response.raise_for_status()
-
-        content_type = response.headers.get("content-type", "").lower()
-        if "audio" not in content_type and "mpeg" not in content_type and "wav" not in content_type and "octet-stream" not in content_type:
-            raise Exception(f"Unexpected content-type: {content_type}")
-
-        # Write complete response body
-        with open(output_path, "wb") as f:
-            for chunk in response.iter_content(chunk_size=8192):
-                if chunk:
-                    f.write(chunk)
-
-        # Validate size (very small files are incomplete)
-        file_size = os.path.getsize(output_path)
-        if file_size < 8000:  # roughly less than 0.5 second of speech
-            raise Exception(f"Downloaded audio too small ({file_size} bytes) — incomplete response")
-
-        return True
-
-    except OpenAIFmRateLimited:
-        raise
-    except Exception as e:
-        print(f"⚠️ OpenAI.fm Direct API Error: {e}")
-        return False
-
-
-def generate_edge_tts_voice(text, output_audio_path):
+def generate_edge_tts_voice(text, output_audio_path, speed=1.0):
     """Edge TTS ko transient NoAudioReceived/network errors par retry karta hai."""
     voice = "hi-IN-MadhurNeural"
 
     async def _save():
-        communicate = edge_tts.Communicate(text, voice, rate="+0%")
+        communicate = edge_tts.Communicate(text, voice, rate=f"{round((speed - 1) * 100):+d}%")
         await communicate.save(output_audio_path)
 
     last_error = None
@@ -655,79 +560,41 @@ def generate_edge_tts_voice(text, output_audio_path):
     raise RuntimeError(f"Edge TTS {voice} failed after retries: {last_error}")
 
 
-def _synthesize_chunks(chunks, temp_dir, use_fable):
-    """Saare chunks ki awaaz banata hai aur part files ki list lautata hai.
-    use_fable=True: OpenAI.fm (429 par ruk-ruk kar retry). Koi bhi chunk fail ho to None lautata hai,
-    taaki caller poori awaaz Edge TTS se dobara bana sake (video ke beech me awaaz nahi badalni chahiye).
-    use_fable=False: Edge TTS. Fail hone par None."""
+def _synthesize_edge_chunks(chunks, temp_dir, speed):
+    """Backup awaaz: saare chunks Edge TTS se. Part files ki list, fail hone par None."""
     parts = []
     for idx, chunk in enumerate(chunks, start=1):
         part_filename = os.path.join(temp_dir, f"part_{idx:03d}.mp3")
-
-        if use_fable:
-            if idx > 1:
-                time.sleep(FABLE_CHUNK_GAP_SECONDS)  # lagatar requests se 429 na aaye
-            ok = False
-            for attempt in range(1, FABLE_MAX_RETRIES + 1):
-                print(f"🎙️ Generating Part {idx}/{len(chunks)} ({len(chunk)} chars) with OpenAI.fm (Fable Voice) - Attempt {attempt}/{FABLE_MAX_RETRIES}...")
-                try:
-                    if os.path.exists(part_filename):
-                        os.remove(part_filename)
-                    if generate_fable_voice_openai_fm(chunk, part_filename) and os.path.exists(part_filename) and os.path.getsize(part_filename) >= 8000:
-                        ok = True
-                        break
-                    print(f"⚠️ Part {idx} audio adhoora/chhota mila.")
-                    if attempt < FABLE_MAX_RETRIES:
-                        time.sleep(min(10 * attempt, 30))
-                except OpenAIFmRateLimited as e:
-                    if attempt < FABLE_MAX_RETRIES:
-                        backoff = FABLE_BACKOFF_SECONDS[min(attempt - 1, len(FABLE_BACKOFF_SECONDS) - 1)]
-                        wait = min(max(e.retry_after or 0, backoff), 240)
-                        print(f"⏳ OpenAI.fm HTTP 429 — {wait}s cooldown; phir ek baar retry.")
-                        time.sleep(wait)
-                    else:
-                        print("⚠️ OpenAI.fm HTTP 429 cooldown ke baad bhi aa raha hai.")
-                except Exception as e:
-                    print(f"⚠️ OpenAI.fm Part {idx} error: {e}")
-                    if attempt < FABLE_MAX_RETRIES:
-                        time.sleep(min(10 * attempt, 30))
-            if not ok:
-                print("⚠️ OpenAI.fm voice generation failed. Falling back to Edge TTS (hi-IN-MadhurNeural) for the whole audio.")
-                return None
-        else:
-            try:
-                if idx > 1 and EDGE_TTS_CHUNK_GAP_SECONDS:
-                    print(f"⏳ Edge TTS chunk gap: {EDGE_TTS_CHUNK_GAP_SECONDS}s")
-                    time.sleep(EDGE_TTS_CHUNK_GAP_SECONDS)
-                print(f"🔊 Generating Part {idx}/{len(chunks)} via Edge TTS ({EDGE_TTS_MAX_RETRIES} retry-safe attempts)...")
-                generate_edge_tts_voice(chunk, part_filename)
-                if not os.path.exists(part_filename) or os.path.getsize(part_filename) < 1024:
-                    raise RuntimeError("Edge TTS output validation failed.")
-            except Exception as e:
-                print(f"❌ Part {idx} generation completely failed: {e}")
-                return None
-
+        try:
+            if idx > 1 and EDGE_TTS_CHUNK_GAP_SECONDS:
+                time.sleep(EDGE_TTS_CHUNK_GAP_SECONDS)
+            print(f"🔊 Generating Part {idx}/{len(chunks)} via Edge TTS ({EDGE_TTS_MAX_RETRIES} retry-safe attempts)...")
+            generate_edge_tts_voice(chunk, part_filename, speed)
+        except Exception as e:
+            print(f"❌ Part {idx} generation completely failed: {e}")
+            return None
         parts.append(part_filename)
     return parts
 
 
-def generate_male_voice_with_ffmpeg(text, output_audio_path):
-    print("🎙️ Generating Natural Hindi Voiceover...")
+def generate_male_voice_with_ffmpeg(text, output_audio_path, speed=LONG_VOICE_SPEED):
+    print(f"🎙️ Generating Hindi Voiceover ({speed}x)...")
     temp_dir = "temp_voice"
     os.makedirs(temp_dir, exist_ok=True)
-   
-    chunks = split_script_into_chunks(text, max_chars=MAX_CHUNK_CHARACTERS)
-    print(f"🧩 Script split into {len(chunks)} part(s) [Limit: {MAX_CHUNK_CHARACTERS} chars/part].")
-   
-    global FABLE_BLOCKED
-    audio_parts = None
-    if not FABLE_BLOCKED:
-        audio_parts = _synthesize_chunks(chunks, temp_dir, use_fable=True)
-        if audio_parts is None:
-            FABLE_BLOCKED = True
-            send_telegram("⚠️ OpenAI.fm (Fable) awaaz nahi bana paaya (rate limit/error). Poori awaaz Edge TTS (hi-IN-MadhurNeural) se ban rahi hai.")
-    if audio_parts is None:
-        audio_parts = _synthesize_chunks(chunks, temp_dir, use_fable=False)
+
+    audio_filter = 'loudnorm=I=-16:LRA=11:TP=-1.5'
+    try:
+        kokoro_wav = os.path.join(temp_dir, "kokoro.wav")
+        kokoro_voice.synthesize(text, kokoro_wav, speed)
+        audio_parts = [kokoro_wav]
+        audio_filter = 'highpass=f=60,acompressor=threshold=-18dB:ratio=2.5:attack=10:release=150,' + audio_filter
+        print(f"✅ Kokoro {kokoro_voice.VOICE}: awaaz ready.")
+    except Exception as e:
+        print(f"⚠️ Kokoro fail: {e}")
+        send_telegram(f"⚠️ Kokoro awaaz nahi bana paaya, backup awaaz (hi-IN-MadhurNeural) se ban rahi hai.\n{str(e)[:300]}")
+        chunks = split_script_into_chunks(text, max_chars=MAX_CHUNK_CHARACTERS)
+        print(f"🧩 Script split into {len(chunks)} part(s) [Limit: {MAX_CHUNK_CHARACTERS} chars/part].")
+        audio_parts = _synthesize_edge_chunks(chunks, temp_dir, speed)
     if not audio_parts:
         return False
 
@@ -744,7 +611,7 @@ def generate_male_voice_with_ffmpeg(text, output_audio_path):
             # Re-encode to MP3 with fixed CBR to prevent broken headers/durations
             cmd_concat = [
                 'ffmpeg', '-f', 'concat', '-safe', '0', '-i', list_file,
-                '-af', 'loudnorm=I=-16:LRA=11:TP=-1.5',
+                '-af', audio_filter,
                 '-ar', '44100',
                 '-ac', '2',
                 '-b:a', '128k',
@@ -1006,8 +873,8 @@ def create_video_with_ffmpeg(audio_path, post_url, video_title, output_video_pat
         exact_duration = get_audio_duration_robust(audio_path)
         duration = min(exact_duration, max_seconds)
         print(f"⏱️ Calculated Exact Audio Duration: {duration:.2f} seconds")
-        if shorts and not (25 <= exact_duration <= 35):
-            print(f"⚠️ Shorts ki awaaz {exact_duration:.1f}s hai (target 25-35s).")
+        if exact_duration > max_seconds:
+            print(f"⚠️ Awaaz {exact_duration:.1f}s hai, video {max_seconds}s par kat jayega.")
 
         audio = AudioFileClip(audio_path)
         record_success = record_website_video(post_url, web_clip_path, duration, shorts=shorts, show_cta=show_cta)
@@ -1383,28 +1250,6 @@ def get_post_url():
 # ==========================================
 # 9. Main Workflow
 # ==========================================
-def speed_up_audio(audio_path, speed):
-    """Awaaz ko `speed` guna tez karta hai (pitch same rehta hai). Fail ho to normal speed hi rehti hai."""
-    if abs(speed - 1.0) < 0.01:
-        return True
-    fast_path = audio_path.replace('.mp3', '_fast.mp3')
-    try:
-        subprocess.run([
-            'ffmpeg', '-i', audio_path,
-            '-filter:a', f'atempo={speed}',
-            '-ar', '44100', '-ac', '2', '-b:a', '128k', '-c:a', 'libmp3lame',
-            '-write_xing', '0', '-y', fast_path
-        ], capture_output=True, check=True)
-        os.replace(fast_path, audio_path)
-        print(f"⏩ Shorts ki awaaz {speed}x tez ho gayi.")
-        return True
-    except Exception as e:
-        print(f"⚠️ Awaaz tez nahi ho paayi, normal speed par chalegi: {e}")
-        if os.path.exists(fast_path):
-            os.remove(fast_path)
-        return False
-
-
 def run_shorts_pipeline(post_url, shorts_title, shorts_script, shorts_desc, shorts_tags, audio_file, video_file, show_cta=True, content_type="vacancy"):
     """Shorts: awaaz -> vertical video -> YouTube upload.
     Yaha kuch fail ho to sirf Shorts skip hoti hai, lambi video par asar nahi padta."""
@@ -1412,10 +1257,10 @@ def run_shorts_pipeline(post_url, shorts_title, shorts_script, shorts_desc, shor
         print("=" * 50)
         print("🎞️ Shorts banana shuru...")
         print("=" * 50)
-        if not generate_male_voice_with_ffmpeg(shorts_script, audio_file) or not os.path.exists(audio_file):
+        if not generate_male_voice_with_ffmpeg(shorts_script, audio_file, speed=SHORTS_VOICE_SPEED) \
+                or not os.path.exists(audio_file):
             send_telegram(f"❌ Shorts ki voice generation fail ho gayi, Shorts skip:\n{post_url}")
             return
-        speed_up_audio(audio_file, SHORTS_VOICE_SPEED)
         if not create_video_with_ffmpeg(audio_file, post_url, shorts_title, video_file, shorts=True, show_cta=show_cta) or not os.path.exists(video_file):
             send_telegram(f"❌ Shorts video assembly fail ho gaya, upload skip:\n{post_url}")
             return
@@ -1522,7 +1367,7 @@ def main():
                 script = f"{raw_script.strip()}\n\n{CTA_SPOKEN}" if show_cta else raw_script.strip()
                 seo_desc = f"{cta_desc_prefix}{base_desc}"
 
-                # Shorts: alag chhoti script (25-35 sec) + CTA
+                # Shorts: alag chhoti script + CTA
                 shorts_title, shorts_script = build_shorts_assets(ai_data, selected_title, raw_script, with_cta=show_cta)
                 shorts_desc = f"{cta_desc_prefix}{base_desc}\n\n#Shorts\n🔗 पूरी जानकारी: {post_url}"
                 shorts_tags = list(tags) + ["shorts", "Shorts"]

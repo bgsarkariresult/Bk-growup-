@@ -2,7 +2,7 @@
 Hinglish subtitles for BK GrowUp Shorts.
 
 Kaam:
-1. Final (1.5x tez) audio par faster-whisper chalake har shabd ka sahi time nikalta hai.
+1. Final (1.25x tez) audio par faster-whisper chalake har shabd ka sahi time nikalta hai.
 2. Time ko script ke shabdon se match karta hai (text script ka hi rehta hai, Whisper ka nahi).
 3. Har Hindi shabd ko Hinglish (Roman) me badalta hai: pehle Gemini (3 keys) -> g4f -> offline mapper.
 4. 3-4 shabd ke chhote subtitle (.ass) banata hai aur ffmpeg se video par jala deta hai.
