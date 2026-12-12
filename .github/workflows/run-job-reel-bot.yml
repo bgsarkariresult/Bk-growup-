@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -70,6 +72,7 @@ jobs:
           POST_URL: ${{ github.event.inputs.post_url || github.event.client_payload.post_url }}
           VIDEO_MODE: shorts
           YOUTUBE_PRIVACY: unlisted
+          YT_SCHEDULE_TIMES: "08:07,15:00,20:00"   # IST; khali karo to schedule band
 
           GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
@@ -110,7 +113,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           if [ -f uploaded.json ]; then git add uploaded.json; fi
-          git diff --staged --quiet || git commit -m "chore: update Buffer state [skip ci]"
+          if [ -d yt_slots ]; then git add -A yt_slots; fi
+          git diff --staged --quiet || git commit -m "chore: update Buffer and schedule state [skip ci]"
           git pull --rebase
           git push
 

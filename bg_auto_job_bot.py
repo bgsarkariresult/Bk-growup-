@@ -10,6 +10,7 @@ from bs4 import BeautifulSoup
 from g4f.client import Client
 import edge_tts
 import kokoro_voice
+import yt_schedule
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 # ==========================================
@@ -1195,7 +1196,7 @@ def set_youtube_thumbnail(youtube, video_id, thumbnail_path):
         return False
 
 
-def upload_to_youtube(video_path, title, description, tags, thumbnail_path=None):
+def upload_to_youtube(video_path, title, description, tags, thumbnail_path=None, queue='long'):
     # Default UNLISTED. Badalna ho to GitHub me YOUTUBE_PRIVACY env var (public / unlisted / private) do.
     privacy = os.environ.get("YOUTUBE_PRIVACY", "unlisted").strip().lower()
     if privacy not in ("public", "unlisted", "private"):
@@ -1218,6 +1219,12 @@ def upload_to_youtube(video_path, title, description, tags, thumbnail_path=None)
             'selfDeclaredMadeForKids': False
         }
     }
+    # YT_SCHEDULE_TIMES set ho to video private upload hogi aur agle khali time par apne aap public.
+    slot = yt_schedule.next_slot(queue)
+    if slot:
+        body['status']['privacyStatus'] = 'private'
+        body['status']['publishAt'] = yt_schedule.rfc3339(slot)
+        print(f"⏰ Schedule: {yt_schedule.label(slot)}")
     try:
         media = MediaFileUpload(video_path, chunksize=-1, resumable=True)
         request = youtube.videos().insert(part=','.join(body.keys()), body=body, media_body=media)
@@ -1229,6 +1236,9 @@ def upload_to_youtube(video_path, title, description, tags, thumbnail_path=None)
                 print(f"⏳ Upload Progress: {int(status.progress() * 100)}%")
         video_id = response.get('id')
         print(f"✅ Video Uploaded Successfully! URL: https://youtu.be/{video_id}")
+        if slot:
+            yt_schedule.mark_used(queue, slot)
+            send_telegram(f"⏰ Video {yt_schedule.label(slot)} par public hogi (tab tak private):\n{title}")
         if thumbnail_path and os.path.exists(thumbnail_path):
             set_youtube_thumbnail(youtube, video_id, thumbnail_path)
         return f"https://youtu.be/{video_id}"
@@ -1299,7 +1309,7 @@ def run_shorts_pipeline(post_url, shorts_title, shorts_script, shorts_desc, shor
             queue_reel(video_file, f"{shorts_title}\n\n{shorts_desc}")
         except Exception as e:
             send_telegram(f"⚠️ Buffer queue me error (YouTube upload par asar nahi): {e}")
-        yt_url = upload_to_youtube(video_file, shorts_title, shorts_desc, shorts_tags, thumbnail_path=thumb_file)
+        yt_url = upload_to_youtube(video_file, shorts_title, shorts_desc, shorts_tags, thumbnail_path=thumb_file, queue='shorts')
         if yt_url:
             send_telegram(f"✅ Shorts upload ho gayi!\n{shorts_title}\n{yt_url}")
         else:
