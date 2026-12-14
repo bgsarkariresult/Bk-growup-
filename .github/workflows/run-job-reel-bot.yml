@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+# Ek time par ek hi video run, taaki do video ek hi slot par schedule na hon
+concurrency:
+  group: bk-video
+  cancel-in-progress: false
+
 jobs:
   run-bot:
     runs-on: ubuntu-latest
