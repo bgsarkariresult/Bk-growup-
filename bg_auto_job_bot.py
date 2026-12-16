@@ -1226,14 +1226,26 @@ def upload_to_youtube(video_path, title, description, tags, thumbnail_path=None,
         body['status']['publishAt'] = yt_schedule.rfc3339(slot)
         print(f"⏰ Schedule: {yt_schedule.label(slot)}")
     try:
-        media = MediaFileUpload(video_path, chunksize=-1, resumable=True)
-        request = youtube.videos().insert(part=','.join(body.keys()), body=body, media_body=media)
-       
+        # YouTube kabhi kabhi 500/503 deta hai - 3 baar dobara koshish (har baar naya upload).
+        import time as _t
         response = None
-        while response is None:
-            status, response = request.next_chunk()
-            if status:
-                print(f"⏳ Upload Progress: {int(status.progress() * 100)}%")
+        for attempt in range(1, 4):
+            try:
+                media = MediaFileUpload(video_path, chunksize=-1, resumable=True)
+                request = youtube.videos().insert(part=','.join(body.keys()), body=body, media_body=media)
+                response = None
+                while response is None:
+                    status, response = request.next_chunk()
+                    if status:
+                        print(f"⏳ Upload Progress: {int(status.progress() * 100)}%")
+                break
+            except Exception as err:
+                code = getattr(getattr(err, 'resp', None), 'status', 0)
+                if attempt < 3 and (code in (500, 502, 503, 504) or code == 0):
+                    print(f"⚠️ Upload try {attempt} fail ({err}); 60s baad dobara...")
+                    _t.sleep(60)
+                    continue
+                raise
         video_id = response.get('id')
         print(f"✅ Video Uploaded Successfully! URL: https://youtu.be/{video_id}")
         if slot:
