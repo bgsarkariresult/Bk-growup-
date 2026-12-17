@@ -1,6 +1,10 @@
 name: Backup Stock
 
 on:
+  # GitHub cron aksar ghanton late chalta hai, isliye har video run ke baad bhi check hota hai
+  workflow_run:
+    workflows: ["Run Job Bot"]
+    types: [completed]
   schedule:
     - cron: "10,40 0-17 * * *"   # IST 05:40 - 23:10: khali time me stock lagao
     - cron: "25 18 * * *"        # IST raat 23:55: stock dobara bharo
@@ -26,13 +30,15 @@ concurrency:
 env:
   YT_SCHEDULE_TIMES: "08:07,15:00,20:00"   # video workflows jaisa hi rakhein
   STOCK_TARGET: "9"
+  # cron par sirf 30 min pehle, taki aane wale naye video ka time stock na le le
+  STOCK_LEAD_MINUTES: ${{ github.event_name == 'schedule' && '30' || '90' }}
   STOCK_ROTATE_SLOT: "15:00"               # is time roz sabse purana stock; khali karo to band
   TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
   TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
 
 jobs:
   fill:
-    if: github.event.schedule == '10,40 0-17 * * *' || inputs.task == 'fill'
+    if: github.event_name == 'workflow_run' || github.event.schedule == '10,40 0-17 * * *' || inputs.task == 'fill'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

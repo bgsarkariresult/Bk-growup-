@@ -21,8 +21,9 @@ TOPICS_FILE = Path("stock_topics.txt")
 HISTORY_FILE = Path("stock_topic_history.txt")
 TARGET = int(os.environ.get("STOCK_TARGET") or 9)
 MAX_AGE_DAYS = 15
-LEAD = timedelta(minutes=90)        # slot se itna pehle tak naya video nahi aaya to stock lagao
-LATE_LIMIT = timedelta(hours=3)     # GitHub cron late chale to itni der tak turant public karo
+# slot se itna pehle tak naya video nahi aaya to stock lagao
+LEAD = timedelta(minutes=int(os.environ.get("STOCK_LEAD_MINUTES") or 90))
+LATE_LIMIT = timedelta(hours=6)     # GitHub cron late chale to itni der tak turant public karo
 MANAGE_SCOPES = {
     "https://www.googleapis.com/auth/youtube",
     "https://www.googleapis.com/auth/youtube.force-ssl",
