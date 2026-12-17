@@ -1,0 +1,126 @@
+name: Backup Stock
+
+on:
+  schedule:
+    - cron: "10,40 0-17 * * *"   # IST 05:40 - 23:10: khali time me stock lagao
+    - cron: "25 18 * * *"        # IST raat 23:55: stock dobara bharo
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "fill = khali time bharo, refill = naye stock video banao"
+        type: choice
+        options: [refill, fill]
+        default: refill
+      count:
+        description: "refill me zyada se zyada kitne video (1-3)"
+        default: "3"
+
+permissions:
+  contents: write
+
+# Video workflows ke group se alag, warna unka pending run cancel ho sakta hai
+concurrency:
+  group: bk-stock-${{ (github.event.schedule == '25 18 * * *' || inputs.task == 'refill') && 'refill' || 'fill' }}
+  cancel-in-progress: false
+
+env:
+  YT_SCHEDULE_TIMES: "08:07,15:00,20:00"   # video workflows jaisa hi rakhein
+  STOCK_TARGET: "9"
+  STOCK_ROTATE_SLOT: "15:00"               # is time roz sabse purana stock; khali karo to band
+  TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+  TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+
+jobs:
+  fill:
+    if: github.event.schedule == '10,40 0-17 * * *' || inputs.task == 'fill'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Stock hai?
+        id: stock
+        run: if ls stock/*.json >/dev/null 2>&1; then echo "has=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-python@v5
+        if: steps.stock.outputs.has
+        with:
+          python-version: "3.11"
+      - name: Khali time me stock lagao
+        if: steps.stock.outputs.has
+        env:
+          YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+        run: |
+          pip install requests google-auth google-api-python-client
+          printf '%s' "$YOUTUBE_TOKEN" > token.json
+          python stock_manager.py fill
+      - name: State save karo
+        if: always() && steps.stock.outputs.has
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          mkdir -p stock yt_slots
+          git add -A stock yt_slots 2>/dev/null || true
+          git diff --staged --quiet && exit 0
+          git commit -m "chore: stock published [skip ci]"
+          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 10; done
+          exit 1
+
+  refill:
+    if: github.event.schedule == '25 18 * * *' || inputs.task == 'refill'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+          mkdir -p "$HOME/.local/share/fonts"
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-ExtraBold.ttf" -o "$HOME/.local/share/fonts/Poppins.ttf"
+          fc-cache -f "$HOME/.local/share/fonts"
+          python -m pip install --upgrade pip
+          pip install --retries 5 --timeout 60 -r requirements.txt
+          playwright install --with-deps chromium
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: kokoro-model-v1.0
+      - name: Stock videos banao
+        env:
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+          GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          GEMINI_MODEL_NAME: "gemini-3.6-flash"
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          MAX_COUNT: ${{ inputs.count || '3' }}
+        run: |
+          printf '%s' "$YOUTUBE_CLIENT_SECRET" > client_secrets.json
+          printf '%s' "$YOUTUBE_TOKEN" > token.json
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          NEED=$(python stock_manager.py need)
+          case "$MAX_COUNT" in 1|2|3) ;; *) MAX_COUNT=3 ;; esac
+          if [ "$NEED" -gt "$MAX_COUNT" ]; then NEED=$MAX_COUNT; fi
+          echo "Banane hain: $NEED"
+          for i in $(seq 1 "$NEED"); do
+            TOPIC=$(python stock_manager.py next-topic)
+            [ -n "$TOPIC" ] || break
+            STOCK_TOPIC="$TOPIC" python bg_auto_job_bot.py || true
+            # Har video ke baad turant save, taki beech me fail ho to record na khoye
+            mkdir -p stock
+            git add -A stock
+            if [ -f stock_topic_history.txt ]; then git add stock_topic_history.txt; fi
+            if ! git diff --staged --quiet; then
+              git commit -m "chore: stock video added [skip ci]"
+              git pull --rebase --autostash
+              git push
+            fi
+          done

@@ -3,3 +3,6 @@ reels/
 *.mp4
 __pycache__/
 models/
+token.json
+client_secrets.json
+bot_outputs/

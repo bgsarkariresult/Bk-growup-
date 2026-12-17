@@ -11,6 +11,7 @@ from g4f.client import Client
 import edge_tts
 import kokoro_voice
 import yt_schedule
+import stock_manager
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 # ==========================================
@@ -292,7 +293,7 @@ def format_script_paragraphs(script):
     return '\n\n'.join(paragraphs)
 
 
-def generate_youtube_assets(title, content, max_retries=3):
+def generate_youtube_assets(title, content, max_retries=3, prompt_override=None):
     print("🤖 Generating High-CTR Title, Dynamic Clickbait Script & SEO Assets...")
     content_type = detect_content_type(title, content)
     print(f"📊 Detected Content Type: {content_type.upper()}")
@@ -336,6 +337,9 @@ def generate_youtube_assets(title, content, max_retries=3):
       "shorts_script": "{shorts_words} word single-paragraph Hindi shorts script"
     }}
     """
+
+    if prompt_override:
+        prompt = prompt_override
 
     # ---------------------------------------------------------
     # OPTION 1: Gemini API — 3 Key Fallback (key1 fail -> key2 -> key3)
@@ -1196,7 +1200,7 @@ def set_youtube_thumbnail(youtube, video_id, thumbnail_path):
         return False
 
 
-def upload_to_youtube(video_path, title, description, tags, thumbnail_path=None, queue='long'):
+def upload_to_youtube(video_path, title, description, tags, thumbnail_path=None, queue='long', stock=False):
     # Default UNLISTED. Badalna ho to GitHub me YOUTUBE_PRIVACY env var (public / unlisted / private) do.
     privacy = os.environ.get("YOUTUBE_PRIVACY", "unlisted").strip().lower()
     if privacy not in ("public", "unlisted", "private"):
@@ -1220,7 +1224,10 @@ def upload_to_youtube(video_path, title, description, tags, thumbnail_path=None,
         }
     }
     # YT_SCHEDULE_TIMES set ho to video private upload hogi aur agle khali time par apne aap public.
-    slot = yt_schedule.next_slot(queue)
+    # Stock video: private rahegi, time stock_manager baad me deta hai.
+    slot = None if stock else yt_schedule.next_slot(queue)
+    if stock:
+        body['status']['privacyStatus'] = 'private'
     if slot:
         body['status']['privacyStatus'] = 'private'
         body['status']['publishAt'] = yt_schedule.rfc3339(slot)
@@ -1267,6 +1274,84 @@ def get_post_url():
     if len(sys.argv) > 1 and sys.argv[1].strip():
         return sys.argv[1].strip()
     return input("\n🔗 Enter Blogger Post URL: ").strip()
+
+
+# ==========================================
+# 8b. Backup Stock Video (evergreen) — YouTube par private upload
+# ==========================================
+def stock_prompt(topic):
+    return f"""
+    You write evergreen Hindi YouTube videos for the channel 'BK GrowUp' (government exam students).
+    TOPIC: {topic}
+
+    This video may be published up to two weeks later, so:
+    - NO dates, years, last dates, results, admit cards, vacancy counts, cut-offs, salaries, fees, prices or offers.
+    - NO words like आज, अभी, ताज़ा खबर, breaking.
+    - Only well established, stable facts and practical advice. If unsure about a fact, leave it out.
+    - No phone number or WhatsApp line.
+
+    Write simple conversational Hindi, 500 to 650 words, in short paragraphs.
+
+    Output strictly raw JSON:
+    {{"seo_title": ["Hindi title"], "video_script": "...", "seo_description": "...",
+      "tags": ["..."], "hashtags": "#..."}}
+    """
+
+
+def create_stock_page(title, script, path):
+    """Screen recording ke liye topic ka apna simple page."""
+    from html import escape
+    from pathlib import Path
+    cards = "".join(f"<p>{escape(p)}</p>" for p in script.split("\n\n") if p.strip())
+    Path(path).write_text(
+        "<!doctype html><meta charset='utf-8'><style>"
+        "body{margin:0;background:#0f172a;color:#f8fafc;font-family:'Noto Sans Devanagari',sans-serif}"
+        "main{max-width:900px;margin:auto;padding:60px 24px}"
+        "h1{color:#facc15;font-size:44px}p{background:#1e293b;border-radius:14px;padding:24px;"
+        "font-size:28px;line-height:1.7}</style>"
+        f"<main><h1>{escape(title)}</h1>{cards}</main>", encoding="utf-8")
+    return Path(path).resolve().as_uri()
+
+
+def create_stock_thumbnail(title, path):
+    """Vacancy/Result template me tareekh likhi hoti hai, isliye stock ka saada thumbnail."""
+    bg = Image.new("RGB", (THUMB_W, THUMB_H), (15, 23, 42))
+    draw = ImageDraw.Draw(bg)
+    draw.rectangle([(30, 30), (THUMB_W - 30, THUMB_H - 30)], outline=(250, 204, 21), width=10)
+    first, *rest = _split_thumbnail_title(title, 2)
+    _draw_text_in_box(draw, first, (0.06, 0.14, 0.94, 0.50), THUMB_W, THUMB_H, fill=(255, 255, 255))
+    if rest:
+        _draw_text_in_box(draw, rest[0], (0.06, 0.52, 0.94, 0.86), THUMB_W, THUMB_H, fill=(250, 204, 21))
+    bg.save(path, "JPEG", quality=90)
+    return path
+
+
+def run_stock_pipeline(topic):
+    stock_manager.mark_topic(topic)  # fail ho to bhi agli baar doosra topic aaye
+    ai_data = generate_youtube_assets(topic, topic, prompt_override=stock_prompt(topic))
+    if not ai_data:
+        send_telegram(f"❌ Stock script nahi ban paayi:\n{topic}")
+        return
+    os.makedirs("bot_outputs", exist_ok=True)
+    name = f"bot_outputs/stock_{int(time.time())}"
+    titles = ai_data.get("seo_title")
+    title = titles[0] if isinstance(titles, list) and titles else topic
+    script = ai_data["video_script"]
+    page = create_stock_page(title, script, f"{name}.html")
+    if not generate_male_voice_with_ffmpeg(script, f"{name}.mp3") or \
+            not create_video_with_ffmpeg(f"{name}.mp3", page, title, f"{name}.mp4", show_cta=False):
+        send_telegram(f"❌ Stock video nahi ban paaya:\n{topic}")
+        return
+    thumb = create_stock_thumbnail(title, f"{name}.jpg")
+    description = f"{ai_data.get('seo_description', '')}\n\n{ai_data.get('hashtags', '')}"
+    url = upload_to_youtube(f"{name}.mp4", title, description, ai_data.get("tags", []),
+                            thumbnail_path=thumb, stock=True)
+    if not url:
+        send_telegram(f"❌ Stock video YouTube par upload nahi hua:\n{title}")
+        return
+    stock_manager.add(url.rsplit("/", 1)[-1], title, topic)
+    send_telegram(f"📦 Naya stock video (private):\n{title}\n{url}\n"
+                  f"Stock: {len(stock_manager.items())}/{stock_manager.TARGET}")
 
 
 # ==========================================
@@ -1334,6 +1419,11 @@ def main():
     print("=" * 50)
     print("🚀 BK GrowUp Auto Job Bot + Safe YouTube Uploader")
     print("=" * 50)
+
+    stock_topic = os.environ.get("STOCK_TOPIC", "").strip()
+    if stock_topic:
+        run_stock_pipeline(stock_topic)
+        return
 
     post_url = get_post_url()
 

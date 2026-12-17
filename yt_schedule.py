@@ -52,6 +52,7 @@ def mark_used(queue, slot, now=None):
     now = (now or datetime.now(IST)).astimezone(timezone.utc)
     SLOT_DIR.mkdir(exist_ok=True)
     for f in SLOT_DIR.iterdir():
-        if f.name.rsplit("_", 1)[-1] < now.strftime(STAMP):
+        # 1 din tak rakho, taki stock_manager beete time ko dobara khali na samjhe
+        if f.name.rsplit("_", 1)[-1] < (now - timedelta(days=1)).strftime(STAMP):
             f.unlink()
     (SLOT_DIR / _name(queue, slot)).touch()
