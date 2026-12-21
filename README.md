@@ -1,15 +1,70 @@
-# Bk-growup-
+# Bk-growup- (BK GrowUp ऑटो वीडियो बॉट)
 
-## Backup Stock
+सरकारी जॉब / रिज़ल्ट / एडमिट कार्ड पोस्ट से हिंदी वीडियो और रील बनाकर YouTube, Instagram और Facebook पर डालता है। सब GitHub Actions पर चलता है।
 
-- `Backup Stock` workflow evergreen videos ko YouTube par PRIVATE upload karta hai (stock: 9).
-- Kisi time (08:07, 15:00, 20:00 IST) par naya video schedule na ho to stock video public hota hai.
-- Stock poora ho to roz 15:00 par sabse purana stock video jata hai.
-- 15 din se purana stock publish nahi hota.
-- Token me `youtube` permission chahiye: `python get_token.py`, phir `token.json` ko secret `YOUTUBE_TOKEN` me daalein.
+## Workflows (`.github/workflows/`)
 
-## Reel Bot (automatic)
+| Workflow | कब चलता है | क्या करता है |
+|---|---|---|
+| `run-job-bot.yml` (Run Job Bot) | `repository_dispatch: run_job_bot` या हाथ से | लंबा वीडियो (`VIDEO_MODE` डिफ़ॉल्ट `long`) |
+| `run-job-reel-bot.yml` (Run Job Reel Bot) | रोज़ 3 बार (IST 02:47, 09:17, 14:17) या हाथ से | Shorts/रील, पोस्ट खुद चुनता है |
+| `stock.yml` (Backup Stock) | cron और हर Run Job Bot के बाद | बैकअप (evergreen) वीडियो |
+| `telegram-listener.yml` | हर 5 मिनट (GitHub cron अक्सर घंटों लेट होता है) | Telegram पर आया लिंक `run_job_bot` को भेजता है |
+| `static.yml` | `main` पर push | GitHub Pages deploy |
 
-- `Run Job Reel Bot` roz 3 baar khud chalta hai aur site ki `data/jobs.json` se nayi post chunta hai.
-- Sirf pichhle 3 din ki post; band ho chuki vacancy chhod di jati hai. Bani hui reels `reel_history.json` me.
-- Haath se chalana ho to `post_url` de sakte hain, khali chhodne par bot khud chunta hai.
+`run_job_bot` को Telegram listener के अलावा कोई बाहरी ट्रिगर भी भेज सकता है; उसका कोड इस रिपो में नहीं है।
+
+## फ़ाइलें
+
+| फ़ाइल | काम |
+|---|---|
+| `bg_auto_job_bot.py` | मुख्य बॉट: पेज पढ़ना, AI स्क्रिप्ट, आवाज़, वीडियो, थंबनेल, YouTube upload |
+| `auto_post.py` | रील के लिए नई पोस्ट चुनता है |
+| `buffer_uploader.py` | रील को GitHub Release (`reels` tag) में डालकर Buffer से पोस्ट करता है |
+| `yt_schedule.py` | YouTube के खाली time slot |
+| `stock_manager.py`, `stock_topics.txt` | बैकअप वीडियो |
+| `subtitles.py` | Shorts पर Hinglish subtitles (faster-whisper से timing) |
+| `kokoro_voice.py` | मुख्य आवाज़ (Kokoro `hm_omega`), backup Edge TTS |
+| `telegram_listener.py` | Telegram से लिंक लेना |
+| `get_token.py` | YouTube token बनाना (PC पर) |
+
+## State फ़ाइलें (बॉट खुद बदलता है, हाथ से न छेड़ें)
+
+`reel_history.json` (रील बन चुकी पोस्ट), `uploaded.json` (Buffer पर गई रीलें), `yt_slots/` (भरे हुए time slot), `stock/`, `telegram_offset.txt`
+
+## रील बॉट का नियम
+
+- पोस्ट की सूची: `bgsarkariresult/bgsarkariresult` रिपो की `data/jobs.json`।
+- सिर्फ़ पिछले 3 दिन की पोस्ट; आख़िरी तारीख निकल चुकी वैकेंसी नहीं।
+- रील न बने तो अगली बार फिर कोशिश; 2 बार फ़ेल होने पर पोस्ट छोड़ दी जाती है।
+- `post_url` खाली छोड़ें तो बॉट खुद चुनता है।
+
+## YouTube और Buffer
+
+- YouTube slots: 08:07, 15:00, 20:00 IST (`YT_SCHEDULE_TIMES`)। लंबे वीडियो और Shorts की कतार अलग है।
+- Buffer का डिफ़ॉल्ट mode `addToQueue` है (`vars.BUFFER_MODE` से बदलता है)।
+
+## बैकअप स्टॉक
+
+- evergreen वीडियो YouTube पर PRIVATE upload रहते हैं (लक्ष्य 9)।
+- किसी time पर नया लंबा वीडियो schedule न हो तो stock वीडियो public होता है।
+- stock पूरा हो तो रोज़ 15:00 पर सबसे पुराना stock वीडियो जाता है।
+- 15 दिन से पुराना stock publish नहीं होता।
+
+## AI और Secrets
+
+स्क्रिप्ट: Gemini (3 keys) → Groq → g4f।
+
+Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
+`GEMINI_API_KEY_1/2/3`, `GROQ_API_KEY`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_TOKEN`, `BUFFER_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GH_PAT`
+(वैकल्पिक: `BUFFER_INSTAGRAM_CHANNEL_ID`, `BUFFER_OTHER_CHANNEL_IDS`)
+
+## समस्या आए तो
+
+- `invalid_grant`: YouTube token एक्सपायर। `python get_token.py` चलाकर `YOUTUBE_TOKEN` अपडेट करें (token में `youtube` permission ज़रूरी)।
+- Gemini `503` / `429`: सर्वर व्यस्त या quota ख़त्म; बॉट Groq पर चला जाता है।
+- रन हरा दिखे तब भी log या Telegram देखें; upload फ़ेल होने पर भी रन `success` हो सकता है।
+
+## काम का इतिहास
+
+- 2026-12-22: रील बॉट ऑटोमैटिक किया (`auto_post.py`, `reel_history.json`, schedule)। पहला ऑटोमैटिक रन अभी जाँचना बाकी है।
