@@ -4,9 +4,14 @@ on:
   workflow_dispatch:
     inputs:
       post_url:
-        description: "Blogger Post URL"
-        required: true
+        description: "Post URL (khali chhodo to bot khud nayi post chunega)"
+        required: false
         type: string
+  # GitHub cron aksar late chalta hai, isliye YouTube slots (08:07, 15:00, 20:00 IST) se kaafi pehle
+  schedule:
+    - cron: "17 21 * * *"   # IST 02:47
+    - cron: "47 3 * * *"    # IST 09:17
+    - cron: "47 8 * * *"    # IST 14:17
 
 permissions:
   contents: write
@@ -17,7 +22,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  pick-post:
+    runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.pick.outputs.post_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Post chuno
+        id: pick
+        env:
+          INPUT_URL: ${{ github.event.inputs.post_url }}
+        run: python3 auto_post.py pick "$INPUT_URL"
+
   run-bot:
+    needs: pick-post
+    if: needs.pick-post.outputs.url != ''
     runs-on: ubuntu-latest
     timeout-minutes: 40
 
@@ -74,7 +95,7 @@ jobs:
 
       - name: Run Job Bot
         env:
-          POST_URL: ${{ github.event.inputs.post_url || github.event.client_payload.post_url }}
+          POST_URL: ${{ needs.pick-post.outputs.url }}
           VIDEO_MODE: shorts
           YOUTUBE_PRIVACY: unlisted
           YT_SCHEDULE_TIMES: "08:07,15:00,20:00"   # IST; khali karo to schedule band
@@ -95,6 +116,18 @@ jobs:
           echo "Starting Job Reel Bot (Shorts only)..."
           echo "Post URL received."
           python bg_auto_job_bot.py
+
+      # Record: reels/ me video hai matlab reel ban gayi (yeh folder git me nahi hai)
+      - name: Reel record karo
+        if: always()
+        env:
+          POST_URL: ${{ needs.pick-post.outputs.url }}
+        run: |
+          if ls reels/*.mp4 >/dev/null 2>&1; then
+            python auto_post.py done "$POST_URL"
+          else
+            python auto_post.py fail "$POST_URL"
+          fi
 
       - name: Upload reel to Buffer
         if: always()
@@ -118,6 +151,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           if [ -f uploaded.json ]; then git add uploaded.json; fi
+          if [ -f reel_history.json ]; then git add reel_history.json; fi
           if [ -d yt_slots ]; then git add -A yt_slots; fi
           git diff --staged --quiet || git commit -m "chore: update Buffer and schedule state [skip ci]"
           git pull --rebase
