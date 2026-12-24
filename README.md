@@ -72,3 +72,4 @@ Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
 - 2026-12-22: रील बॉट ऑटोमैटिक किया (`auto_post.py`, `reel_history.json`, schedule)। पहला ऑटोमैटिक रन अभी जाँचना बाकी है।
 - 2026-12-22: Telegram Link Listener में push से पहले `git pull --rebase` और दोबारा कोशिश जोड़ी (टकराव से रन फेल होता था)।
 - 2026-12-24: Title Doctor जोड़ा (auto mode)।
+- 2026-12-24: Title Doctor में Gemini के बाद Groq backup जोड़ा।
