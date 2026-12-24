@@ -224,7 +224,7 @@ GEMINI_API_KEYS = [
     os.environ.get("GEMINI_API_KEY_3", "").strip(),
 ]
 GEMINI_API_KEYS = [k for k in GEMINI_API_KEYS if k]  # khali keys hata do
-GEMINI_MODEL_NAME = os.environ.get("GEMINI_MODEL_NAME", "gemini-3.6-flash")
+GEMINI_MODELS = [m.strip() for m in (os.environ.get("GEMINI_MODELS") or "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash").split(",") if m.strip()]
 
 # ==========================================
 # Groq — Gemini ki teeno keys fail hone par fallback
@@ -347,7 +347,8 @@ def generate_youtube_assets(title, content, max_retries=3, prompt_override=None)
     if not GEMINI_API_KEYS:
         send_telegram("⚠️ Koi Gemini API key set nahi hai (GEMINI_API_KEY_1/2/3). g4f fallback try kiya jayega.")
 
-    for key_index, api_key in enumerate(GEMINI_API_KEYS, start=1):
+    for model, key_index, api_key in [(m, i, k) for m in GEMINI_MODELS
+                                      for i, k in enumerate(GEMINI_API_KEYS, start=1)]:
         try:
             gemini_client = genai.Client(api_key=api_key)
         except Exception as e:
@@ -356,9 +357,9 @@ def generate_youtube_assets(title, content, max_retries=3, prompt_override=None)
 
         for attempt in range(1, max_retries + 1):
             try:
-                print(f"⚡ [Gemini Key #{key_index}] {GEMINI_MODEL_NAME} Attempt {attempt}/{max_retries}...")
+                print(f"⚡ [Gemini Key #{key_index}] {model} Attempt {attempt}/{max_retries}...")
                 response = gemini_client.models.generate_content(
-                    model=GEMINI_MODEL_NAME,
+                    model=model,
                     contents=prompt,
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json",
@@ -378,10 +379,12 @@ def generate_youtube_assets(title, content, max_retries=3, prompt_override=None)
                     return data
             except Exception as e:
                 print(f"⚠️ Gemini Key #{key_index} Attempt {attempt} failed ({e}).")
+                if "429" in str(e) or "404" in str(e):   # quota ख़त्म / मॉडल बंद: तुरंत अगला
+                    break
                 time.sleep(2)
 
         # Is key ke saare retries fail ho gaye -> agli key try karo
-        send_telegram(f"⚠️ Gemini Key #{key_index} kaam nahi kar rahi, agli key try ho rahi hai...")
+        send_telegram(f"⚠️ Gemini Key #{key_index} ({model}) fail, agla try ho raha hai...")
 
     # ---------------------------------------------------------
     # OPTION 2: Groq (Gemini ki teeno keys fail hone par)

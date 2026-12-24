@@ -55,7 +55,7 @@
 
 ## AI और Secrets
 
-स्क्रिप्ट: Gemini (3 keys) → Groq → g4f।
+स्क्रिप्ट: Gemini (3 keys, मॉडल क्रम `GEMINI_MODELS`: `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-3.6-flash`) → Groq → g4f।
 
 Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
 `GEMINI_API_KEY_1/2/3`, `GROQ_API_KEY`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_TOKEN`, `BUFFER_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GH_PAT`
@@ -74,3 +74,4 @@ Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
 - 2026-12-24: Title Doctor जोड़ा (auto mode)।
 - 2026-12-24: Title Doctor में Gemini के बाद Groq backup जोड़ा।
 - 2026-12-24: Title Doctor की अंक-जाँच सख़्त की (10k = 10000)।
+- 2026-12-24: Gemini मॉडल का नया क्रम: `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-3.6-flash`। एक मॉडल सारी keys पर आज़माया जाता है, फिर अगला। workflow में `GEMINI_MODELS` से क्रम बदल सकते हैं। नकली API जवाब से जाँचा; असली रन पर जाँच बाकी।

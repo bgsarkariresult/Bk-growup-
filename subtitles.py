@@ -19,7 +19,7 @@ import time
 import unicodedata
 
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small").strip() or "small"
-GEMINI_MODEL_NAME = os.environ.get("GEMINI_MODEL_NAME", "gemini-3.6-flash")
+GEMINI_MODELS = [m.strip() for m in (os.environ.get("GEMINI_MODELS") or "gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash").split(",") if m.strip()]
 
 WORDS_PER_CAPTION = 3
 MAX_CAPTION_CHARS = 17
@@ -214,7 +214,7 @@ def _llm_hinglish(words):
         f"INPUT: {json.dumps(words, ensure_ascii=False)}"
     )
 
-    for idx, key in enumerate(_gemini_keys(), start=1):
+    for model, idx, key in [(m, i, k) for m in GEMINI_MODELS for i, k in enumerate(_gemini_keys(), start=1)]:
         try:
             from google import genai
             from google.genai import types
@@ -222,7 +222,7 @@ def _llm_hinglish(words):
             for attempt in (1, 2):
                 try:
                     resp = client.models.generate_content(
-                        model=GEMINI_MODEL_NAME, contents=prompt,
+                        model=model, contents=prompt,
                         config=types.GenerateContentConfig(
                             response_mime_type="application/json", temperature=0.1))
                     res = _parse_word_list(resp.text, n)
@@ -231,7 +231,9 @@ def _llm_hinglish(words):
                         return res
                     print(f"⚠️ Gemini Key #{idx} attempt {attempt}: shabd ginti match nahi hui")
                 except Exception as e:
-                    print(f"⚠️ Gemini Key #{idx} attempt {attempt} fail: {e}")
+                    print(f"⚠️ Gemini Key #{idx} ({model}) attempt {attempt} fail: {e}")
+                    if "429" in str(e) or "404" in str(e):
+                        break
                 time.sleep(1.5)
         except Exception as e:
             print(f"⚠️ Gemini Key #{idx} init fail: {e}")
