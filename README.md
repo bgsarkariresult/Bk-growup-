@@ -10,6 +10,7 @@
 | `run-job-reel-bot.yml` (Run Job Reel Bot) | रोज़ 3 बार (IST 02:47, 09:17, 14:17) या हाथ से | Shorts/रील, पोस्ट खुद चुनता है |
 | `stock.yml` (Backup Stock) | cron और हर Run Job Bot के बाद | बैकअप (evergreen) वीडियो |
 | `telegram-listener.yml` | हर 5 मिनट (GitHub cron अक्सर घंटों लेट होता है) | Telegram पर आया लिंक `run_job_bot` को भेजता है |
+| `title-doctor.yml` (Title Doctor) | हर 3 घंटे / हाथ से | 24-72 घंटे पुराने, 50 से कम views वाले public वीडियो का title एक बार बदलता है; 48 घंटे बाद views की रिपोर्ट (200+ सफल) |
 | `static.yml` | `main` पर push | GitHub Pages deploy |
 
 `run_job_bot` को Telegram listener के अलावा कोई बाहरी ट्रिगर भी भेज सकता है; उसका कोड इस रिपो में नहीं है।
@@ -26,6 +27,7 @@
 | `subtitles.py` | Shorts पर Hinglish subtitles (faster-whisper से timing) |
 | `kokoro_voice.py` | मुख्य आवाज़ (Kokoro `hm_omega`), backup Edge TTS |
 | `telegram_listener.py` | Telegram से लिंक लेना |
+| `title_doctor.py` | कम views वाले वीडियो का title बदलना; रिकॉर्ड `title_state.json` (BG Automation dashboard में दिखता है); सिर्फ़ सुझाव चाहिए तो repo variable `TITLE_DOCTOR_MODE` = `dry` |
 | `get_token.py` | YouTube token बनाना (PC पर) |
 
 ## State फ़ाइलें (बॉट खुद बदलता है, हाथ से न छेड़ें)
@@ -69,3 +71,4 @@ Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
 
 - 2026-12-22: रील बॉट ऑटोमैटिक किया (`auto_post.py`, `reel_history.json`, schedule)। पहला ऑटोमैटिक रन अभी जाँचना बाकी है।
 - 2026-12-22: Telegram Link Listener में push से पहले `git pull --rebase` और दोबारा कोशिश जोड़ी (टकराव से रन फेल होता था)।
+- 2026-12-24: Title Doctor जोड़ा (auto mode)।
