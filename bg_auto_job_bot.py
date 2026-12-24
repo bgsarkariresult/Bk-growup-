@@ -1216,7 +1216,7 @@ def upload_to_youtube(video_path, title, description, tags, thumbnail_path=None,
     tags_list = tags if isinstance(tags, list) else [t.strip() for t in str(tags).split(',')]
     body = {
         'snippet': {
-            'title': title[:98],
+            'title': " ".join(re.sub(r"\s*(?<!\d):\s*|\s*:(?!\d)\s*", " : ", title).split())[:98],
             'description': description[:4900],
             'tags': [t[:30] for t in tags_list[:20]],
             'categoryId': '27'
