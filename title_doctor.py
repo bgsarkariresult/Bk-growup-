@@ -129,7 +129,10 @@ def clean_title(raw, old):
 
 def numbers(text):
     """text में आए अंक; 1,000 और 1000 एक माने जाते हैं।"""
-    return set(re.findall(r"\d+", re.sub(r"(?<=\d),(?=\d)", "", text)))
+    text = re.sub(r"(?<=\d),(?=\d)", "", text)
+    # 10k को 10000 मानें, वरना "10th pass" वाले 10 से गलत स्टाइपेंड पास हो जाता है
+    text = re.sub(r"(\d+)[kK](?![a-zA-Z])", r"\g<1>000", text)
+    return set(re.findall(r"\d+", text))
 
 
 def hide_keys(text):
@@ -175,7 +178,7 @@ def new_title(snippet):
     prompt = (
         "तुम सरकारी जॉब / रिज़ल्ट / एडमिट कार्ड वाले हिंदी चैनल के YouTube title लेखक हो। नीचे वाले वीडियो पर views कम हैं। "
         "एक बेहतर, साफ़ और खोजने लायक title लिखो।\n"
-        "नियम: सिर्फ़ वही तथ्य जो पुराने title या description में हैं; भ्रामक या बढ़ा-चढ़ाकर कुछ नहीं; description में न हो तो कोई list, cutoff, link या PDF देने का वादा मत करो; "
+        "नियम: सिर्फ़ वही तथ्य जो पुराने title या description में हैं; भ्रामक या बढ़ा-चढ़ाकर कुछ नहीं; description में न हो तो कोई list, cutoff, link, tips या PDF देने का वादा मत करो; "
         "पद संख्या, तारीख या कोई भी अंक अपनी तरफ़ से न जोड़ो; भाषा और लिपि पुराने title जैसी; 90 अक्षर से छोटा; जवाब में सिर्फ़ title।\n\n"
         f"पुराना title: {old}\n\nDescription:\n{snippet.get('description', '')[:1500]}"
     )
