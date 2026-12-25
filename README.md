@@ -10,7 +10,7 @@
 | `run-job-reel-bot.yml` (Run Job Reel Bot) | रोज़ 3 बार (IST 02:47, 09:17, 14:17) या हाथ से | Shorts/रील, पोस्ट खुद चुनता है |
 | `stock.yml` (Backup Stock) | रोज़ 1 cron (23:55, नया stock) और हर Run Job Bot के बाद (खाली time भरना) | बैकअप (evergreen) वीडियो |
 | `telegram-listener.yml` | हर 5 मिनट (GitHub cron अक्सर घंटों लेट होता है) | Telegram पर आया लिंक `run_job_bot` को भेजता है |
-| `title-doctor.yml` (Title Doctor) | हर 15 मिनट / हाथ से | public वीडियो का title बदलता है: 1 घंटे पर 50 से कम, 24 घंटे पर 100 से कम, 48 घंटे पर 200 से कम views (ज़्यादा से ज़्यादा 3 बार, 72 घंटे तक); आख़िरी बदलाव के 48 घंटे बाद रिपोर्ट |
+| `title-doctor.yml` (Title Doctor) | दिन में 4 बार / हाथ से | public वीडियो का title बदलता है: 1 घंटे पर 50 से कम, 24 घंटे पर 100 से कम, 48 घंटे पर 200 से कम views (ज़्यादा से ज़्यादा 3 बार, 72 घंटे तक); आख़िरी बदलाव के 48 घंटे बाद रिपोर्ट |
 | `static.yml` | `main` पर push | GitHub Pages deploy |
 
 `run_job_bot` को Telegram listener के अलावा कोई बाहरी ट्रिगर भी भेज सकता है; उसका कोड इस रिपो में नहीं है।
@@ -77,3 +77,4 @@ Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
 - 2026-12-24: Gemini मॉडल का नया क्रम: `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-3.6-flash`। एक मॉडल सारी keys पर आज़माया जाता है, फिर अगला। workflow में `GEMINI_MODELS` से क्रम बदल सकते हैं। नकली API जवाब से जाँचा; असली रन पर जाँच बाकी।
 - 2026-12-24: Title Doctor का नया नियम: 1 घंटा/50, 24 घंटे/100, 48 घंटे/200; 3 बार तक; नए और बदले title में colon के दोनों तरफ़ space; नया title पुराने की लिपि में ही। नकली डेटा से जाँचा।
 - 2026-12-25: Backup Stock का हर आधे घंटे वाला cron हटाया; अब cron रोज़ 1 बार (23:55 IST)। खाली time हर Run Job Bot के बाद भरा जाता है।
+- 2026-12-25: Title Doctor अब दिन में 4 बार चलता है (IST 05:53, 11:53, 17:53, 23:53)।
