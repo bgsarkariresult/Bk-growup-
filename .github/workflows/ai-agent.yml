@@ -1,0 +1,64 @@
+# यह फ़ाइल Bk-growup- रेपो में .github/workflows/ai-agent.yml पर रहेगी (keys वहीं की इस्तेमाल होंगी)
+name: AI Agent
+
+on:
+  schedule:
+    - cron: "30 2 * * *"   # IST सुबह 8:00
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "report या run"
+        default: report
+      channel:
+        description: "run के लिए: bk, techglow, quiz"
+        required: false
+  repository_dispatch:
+    types: [ai_agent]
+
+concurrency:
+  group: ai-agent
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: bgsarkariresult/ai-agent
+          path: ai-agent
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - run: python ai-agent/agent.py
+        env:
+          AGENT_COMMAND: ${{ github.event.client_payload.command || inputs.command }}
+          AGENT_CHANNEL: ${{ github.event.client_payload.channel || inputs.channel }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: याददाश्त सेव करो
+        if: always()
+        run: |
+          [ -f agent_state.json ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add agent_state.json
+          git diff --staged --quiet && exit 0
+          git commit -m "chore: update agent state [skip ci]"
+          for i in 1 2 3 4 5; do
+            git pull --rebase && git push && exit 0
+            sleep 10
+          done
+          exit 1

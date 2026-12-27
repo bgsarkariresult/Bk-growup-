@@ -51,6 +51,24 @@ def trigger_workflow(url):
     return r.status_code == 204
 
 
+def agent_command(text):
+    """'/report' या '/run techglow' जैसे कमांड. बाकी संदेश पर None."""
+    words = text.strip().lower().split()
+    if words in (["/report"], ["रिपोर्ट"]):
+        return {"command": "report"}
+    if len(words) == 2 and words[0] == "/run":
+        return {"command": "run", "channel": words[1]}
+    return None
+
+
+def trigger_agent(payload):
+    r = requests.post(
+        f"https://api.github.com/repos/{REPO}/dispatches",
+        headers={"Authorization": f"token {GH_PAT}", "Accept": "application/vnd.github+json"},
+        json={"event_type": "ai_agent", "client_payload": payload}, timeout=15)
+    return r.status_code == 204
+
+
 def main():
     offset = get_offset()
     resp = requests.get(
@@ -65,6 +83,13 @@ def main():
     for u in updates:
         max_id = max(max_id, u["update_id"])
         text = u.get("message", {}).get("text", "") or ""
+        command = agent_command(text)
+        if command:
+            # कमांड सिर्फ़ मालिक की chat से
+            if str(u["message"].get("chat", {}).get("id")) == CHAT_ID:
+                send_message("🤖 एजेंट को भेज दिया" if trigger_agent(command)
+                             else "❌ एजेंट शुरू नहीं हो पाया")
+            continue
         match = URL_PATTERN.search(text)
         if not match:
             continue
