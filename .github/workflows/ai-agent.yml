@@ -3,7 +3,8 @@ name: AI Agent
 
 on:
   schedule:
-    - cron: "30 2 * * *"   # IST सुबह 8:00
+    - cron: "7 21 * * *"    # IST 02:37 शुरू, 5:00 तक रुककर रिपोर्ट
+    - cron: "37 23 * * *"   # IST 05:07 backup
   workflow_dispatch:
     inputs:
       command:
@@ -16,7 +17,7 @@ on:
     types: [ai_agent]
 
 concurrency:
-  group: ai-agent
+  group: ai-agent-${{ github.event_name }}
   cancel-in-progress: false
 
 permissions:
@@ -28,6 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: actions/checkout@v4
         with:
           repository: bgsarkariresult/ai-agent
@@ -42,7 +45,7 @@ jobs:
           AGENT_CHANNEL: ${{ github.event.client_payload.channel || inputs.channel }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_PAT: ${{ secrets.GH_PAT }}
-          YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+          AGENT_SCHEDULED: ${{ github.event_name == 'schedule' }}
           GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
           GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
           GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
