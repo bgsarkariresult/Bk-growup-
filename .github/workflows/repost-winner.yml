@@ -1,0 +1,54 @@
+name: BK GrowUp - अच्छा चला वीडियो दोहराओ
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 5 * * *"   # IST 11:07
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repost-winner
+  cancel-in-progress: false
+
+jobs:
+  repost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install requests google-auth google-api-python-client
+
+      - name: Reel दोहराओ
+        env:
+          TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BUFFER_INSTAGRAM_CHANNEL_ID: ${{ secrets.BUFFER_INSTAGRAM_CHANNEL_ID }}
+          BUFFER_OTHER_CHANNEL_IDS: ${{ secrets.BUFFER_OTHER_CHANNEL_IDS }}
+          BUFFER_MODE: ${{ vars.BUFFER_MODE }}
+          REPOST_MIN_VIEWS: ${{ vars.REPOST_MIN_VIEWS }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          printf '%s' "$TOKEN_JSON" > token.json
+          python repost_winner.py
+
+      - name: रिकॉर्ड save करो
+        if: always()
+        run: |
+          [ -f repost_state.json ] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add repost_state.json
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: repost state [skip ci]"
+          git pull --rebase origin "${GITHUB_REF_NAME}" && git push

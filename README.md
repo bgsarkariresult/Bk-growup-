@@ -11,6 +11,7 @@
 | `stock.yml` (Backup Stock) | रोज़ 1 cron (23:55, नया stock) और हर Run Job Bot के बाद (खाली time भरना) | बैकअप (evergreen) वीडियो |
 | `telegram-listener.yml` | हर 5 मिनट (GitHub cron अक्सर घंटों लेट होता है) | Telegram पर आया लिंक `run_job_bot` को भेजता है |
 | `title-doctor.yml` (Title Doctor) | दिन में 4 बार / हाथ से | public वीडियो का title बदलता है: 1 घंटे पर 50 से कम, 24 घंटे पर 100 से कम, 48 घंटे पर 200 से कम views (72 घंटे तक 3 बार; 7वें-10वें दिन 200 से कम हों तो चौथी बार); आख़िरी बदलाव के 48 घंटे बाद रिपोर्ट |
+| `repost-winner.yml` | रोज़ IST 11:07 / हाथ से | 2-6 दिन पुराने, 100+ views वाले सबसे अच्छे Short की reel Buffer पर एक बार और (`REPOST_MIN_VIEWS` से सीमा बदलें) |
 | `static.yml` | `main` पर push | GitHub Pages deploy |
 
 `run_job_bot` को Telegram listener के अलावा कोई बाहरी ट्रिगर भी भेज सकता है; उसका कोड इस रिपो में नहीं है।
@@ -21,6 +22,7 @@
 |---|---|
 | `bg_auto_job_bot.py` | मुख्य बॉट: पेज पढ़ना, AI स्क्रिप्ट, आवाज़, वीडियो, थंबनेल, YouTube upload |
 | `last_date.py` | आखिरी तारीख वाली reminder reel का चुनाव और title/script |
+| `repost_winner.py` | अच्छा चली reel दोबारा डालता है; रिकॉर्ड `repost_state.json` |
 | `auto_post.py` | रील के लिए नई पोस्ट चुनता है |
 | `buffer_uploader.py` | रील को GitHub Release (`reels` tag) में डालकर Buffer से पोस्ट करता है |
 | `yt_schedule.py` | YouTube के खाली time slot |
@@ -84,3 +86,4 @@ Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
 - 2026-12-27: रोज़ YouTube token जाँच जोड़ी (`yt-check.yml`)।
 - 2026-12-27: Title Doctor में 7 दिन वाली जाँच जोड़ी (200 से कम views)। हर नए public वीडियो पर सवाल वाला comment (`ai-agent` रेपो का `comment_bot.py`, इसी workflow में; बंद करने को repo variable `COMMENT_BOT` = `off`)। comment तभी चलेगा जब token में `youtube.force-ssl` हो (`get_token.py` से नया token)। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
 - 2026-12-27: आखिरी तारीख अलर्ट reel जोड़ी (`last_date.py`)। तारीख `data/jobs.json` से, title और script की शुरुआत में। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
+- 2026-12-27: अच्छा चला वीडियो दोहराने वाला बॉट जोड़ा (`repost_winner.py`)। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
