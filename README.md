@@ -10,7 +10,7 @@
 | `run-job-reel-bot.yml` (Run Job Reel Bot) | रोज़ 3 बार (IST 02:47, 09:17, 14:17) और 04:23 पर अलर्ट, या हाथ से | Shorts/रील, पोस्ट खुद चुनता है; जिस भर्ती की आखिरी तारीख 2-3 दिन में हो उसकी reminder reel (एक भर्ती पर एक बार) |
 | `stock.yml` (Backup Stock) | रोज़ 1 cron (23:55, नया stock) और हर Run Job Bot के बाद (खाली time भरना) | बैकअप (evergreen) वीडियो |
 | `telegram-listener.yml` | हर 5 मिनट (GitHub cron अक्सर घंटों लेट होता है) | Telegram पर आया लिंक `run_job_bot` को भेजता है |
-| `title-doctor.yml` (Title Doctor) | दिन में 4 बार / हाथ से | public वीडियो का title बदलता है: 1 घंटे पर 50 से कम, 24 घंटे पर 100 से कम, 48 घंटे पर 200 से कम views (72 घंटे तक 3 बार; 7वें-10वें दिन 200 से कम हों तो चौथी बार); आख़िरी बदलाव के 48 घंटे बाद रिपोर्ट |
+| `title-doctor.yml` (Title Doctor) | दिन में 4 बार / हाथ से | public वीडियो का title बदलता है: 1 घंटे पर 50 से कम, 24 घंटे पर 100 से कम, 48 घंटे पर 200 से कम views (72 घंटे तक 3 बार; 7-14 दिन पुराने, 200 से कम views वालों को सिर्फ़ रविवार को चौथी बार); आख़िरी बदलाव के 48 घंटे बाद रिपोर्ट |
 | `repost-winner.yml` | रोज़ IST 11:07 / हाथ से | 2-6 दिन पुराने, 100+ views वाले सबसे अच्छे Short की reel Buffer पर एक बार और (`REPOST_MIN_VIEWS` से सीमा बदलें) |
 | `static.yml` | `main` पर push | GitHub Pages deploy |
 
@@ -87,3 +87,4 @@ Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
 - 2026-12-27: Title Doctor में 7 दिन वाली जाँच जोड़ी (200 से कम views)। हर नए public वीडियो पर सवाल वाला comment (`ai-agent` रेपो का `comment_bot.py`, इसी workflow में; बंद करने को repo variable `COMMENT_BOT` = `off`)। comment तभी चलेगा जब token में `youtube.force-ssl` हो (`get_token.py` से नया token)। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
 - 2026-12-27: आखिरी तारीख अलर्ट reel जोड़ी (`last_date.py`)। तारीख `data/jobs.json` से, title और script की शुरुआत में। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
 - 2026-12-27: अच्छा चला वीडियो दोहराने वाला बॉट जोड़ा (`repost_winner.py`)। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
+- 2026-12-27: Title Doctor का 7 दिन वाला बदलाव अब सिर्फ़ रविवार (IST) को; 1, 24, 48 घंटे वाले पहले जैसे। नकली तारीखों से टेस्ट।
