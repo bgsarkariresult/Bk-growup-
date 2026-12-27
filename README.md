@@ -10,7 +10,7 @@
 | `run-job-reel-bot.yml` (Run Job Reel Bot) | रोज़ 3 बार (IST 02:47, 09:17, 14:17) या हाथ से | Shorts/रील, पोस्ट खुद चुनता है |
 | `stock.yml` (Backup Stock) | रोज़ 1 cron (23:55, नया stock) और हर Run Job Bot के बाद (खाली time भरना) | बैकअप (evergreen) वीडियो |
 | `telegram-listener.yml` | हर 5 मिनट (GitHub cron अक्सर घंटों लेट होता है) | Telegram पर आया लिंक `run_job_bot` को भेजता है |
-| `title-doctor.yml` (Title Doctor) | दिन में 4 बार / हाथ से | public वीडियो का title बदलता है: 1 घंटे पर 50 से कम, 24 घंटे पर 100 से कम, 48 घंटे पर 200 से कम views (ज़्यादा से ज़्यादा 3 बार, 72 घंटे तक); आख़िरी बदलाव के 48 घंटे बाद रिपोर्ट |
+| `title-doctor.yml` (Title Doctor) | दिन में 4 बार / हाथ से | public वीडियो का title बदलता है: 1 घंटे पर 50 से कम, 24 घंटे पर 100 से कम, 48 घंटे पर 200 से कम views (72 घंटे तक 3 बार; 7वें-10वें दिन 200 से कम हों तो चौथी बार); आख़िरी बदलाव के 48 घंटे बाद रिपोर्ट |
 | `static.yml` | `main` पर push | GitHub Pages deploy |
 
 `run_job_bot` को Telegram listener के अलावा कोई बाहरी ट्रिगर भी भेज सकता है; उसका कोड इस रिपो में नहीं है।
@@ -81,3 +81,4 @@ Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
 - 2026-12-27: AI Agent जोड़ा (`ai-agent.yml`, कोड `ai-agent` रेपो में)। Telegram कमांड `/report`, `/run bk|techglow|quiz`। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
 - 2026-12-27: AI Agent का टॉपिक प्लान बंद; फ़ेल होने का कारण, YouTube token, Gemini और मिनट की जाँच जोड़ी।
 - 2026-12-27: रोज़ YouTube token जाँच जोड़ी (`yt-check.yml`)।
+- 2026-12-27: Title Doctor में 7 दिन वाली जाँच जोड़ी (200 से कम views)। हर नए public वीडियो पर सवाल वाला comment (`ai-agent` रेपो का `comment_bot.py`, इसी workflow में; बंद करने को repo variable `COMMENT_BOT` = `off`)। comment तभी चलेगा जब token में `youtube.force-ssl` हो (`get_token.py` से नया token)। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
