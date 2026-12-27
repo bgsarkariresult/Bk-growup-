@@ -4,6 +4,7 @@ import json
 import time
 import asyncio
 import requests
+import last_date
 import subprocess
 import textwrap
 from bs4 import BeautifulSoup
@@ -1438,6 +1439,10 @@ def main():
             send_telegram(f"❌ Page scrape nahi ho paya:\n{post_url}")
 
         if blog_content and blog_title:
+            alert_date = os.environ.get("ALERT_DATE", "").strip()
+            if alert_date:
+                blog_content = ("NOTE: Yeh REMINDER video hai, nayi bharti nahi. Form ki last date "
+                                f"{alert_date} paas hai; 'nayi vacancy' mat bolo.\n\n{blog_content}")
             ai_data = generate_youtube_assets(blog_title, blog_content)
 
             if not ai_data:
@@ -1484,6 +1489,9 @@ def main():
 
                 # Shorts: alag chhoti script + CTA
                 shorts_title, shorts_script = build_shorts_assets(ai_data, selected_title, raw_script, with_cta=show_cta)
+                if alert_date:
+                    shorts_title, shorts_script = last_date.apply(shorts_title, shorts_script, alert_date,
+                                                                  CTA_SPOKEN, trim_to_words)
                 shorts_desc = f"{cta_desc_prefix}{base_desc}\n\n#Shorts\n🔗 पूरी जानकारी: {post_url}"
                 shorts_tags = list(tags) + ["shorts", "Shorts"]
 

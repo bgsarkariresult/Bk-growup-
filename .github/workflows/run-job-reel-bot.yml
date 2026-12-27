@@ -7,8 +7,13 @@ on:
         description: "Post URL (khali chhodo to bot khud nayi post chunega)"
         required: false
         type: string
+      alert:
+        description: "Aakhri tareekh wali reminder reel"
+        required: false
+        type: boolean
   # GitHub cron aksar late chalta hai, isliye YouTube slots (08:07, 15:00, 20:00 IST) se kaafi pehle
   schedule:
+    - cron: "53 22 * * *"   # IST 04:23, aakhri tareekh alert
     - cron: "17 21 * * *"   # IST 02:47
     - cron: "47 3 * * *"    # IST 09:17
     - cron: "47 8 * * *"    # IST 14:17
@@ -26,6 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       url: ${{ steps.pick.outputs.post_url }}
+      last_date: ${{ steps.pick.outputs.last_date }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,7 +40,8 @@ jobs:
         id: pick
         env:
           INPUT_URL: ${{ github.event.inputs.post_url }}
-        run: python3 auto_post.py pick "$INPUT_URL"
+          COMMAND: ${{ (github.event.schedule == '53 22 * * *' || github.event.inputs.alert == 'true') && 'alert' || 'pick' }}
+        run: python3 auto_post.py "$COMMAND" "$INPUT_URL"
 
   run-bot:
     needs: pick-post
@@ -96,6 +103,7 @@ jobs:
       - name: Run Job Bot
         env:
           POST_URL: ${{ needs.pick-post.outputs.url }}
+          ALERT_DATE: ${{ needs.pick-post.outputs.last_date }}
           VIDEO_MODE: shorts
           YOUTUBE_PRIVACY: unlisted
           YT_SCHEDULE_TIMES: "08:07,15:00,20:00"   # IST; khali karo to schedule band
@@ -122,6 +130,7 @@ jobs:
         if: always()
         env:
           POST_URL: ${{ needs.pick-post.outputs.url }}
+          ALERT_DATE: ${{ needs.pick-post.outputs.last_date }}
         run: |
           if ls reels/*.mp4 >/dev/null 2>&1; then
             python auto_post.py done "$POST_URL"

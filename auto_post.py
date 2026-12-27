@@ -2,6 +2,7 @@
 """Reel ke liye site ki sabse nayi post chunta hai, jiski reel abhi nahi bani.
 
   python auto_post.py pick [url]   url diya ho to wahi, warna khud chune (GITHUB_OUTPUT me post_url)
+  python auto_post.py alert      jiski aakhri tareekh paas ho (post_url aur last_date)
   python auto_post.py done <url>   reel ban gayi
   python auto_post.py fail <url>   reel nahi bani (MAX_FAILS ke baad chhod do)
 """
@@ -11,6 +12,8 @@ import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+import last_date
 
 JOBS_URL = "https://raw.githubusercontent.com/bgsarkariresult/bgsarkariresult/main/data/jobs.json"
 SITE_PREFIX = "https://bgsarkariresult.github.io/bgsarkariresult/jobs/"
@@ -28,6 +31,8 @@ def load():
 
 def mark(url, ok):
     history = load()
+    if os.environ.get("ALERT_DATE", "").strip():  # reminder reel ka alag record
+        url = f"alert:{url}"
     history[url] = "done" if ok else (history.get(url) if isinstance(history.get(url), int) else 0) + 1
     HISTORY_FILE.write_text(json.dumps(history, indent=1) + "\n", encoding="utf-8")
 
@@ -63,14 +68,18 @@ def main():
     if command in ("done", "fail"):
         mark(url, command == "done")
         return
-    if command != "pick":
+    date = ""
+    if command not in ("pick", "alert"):
         sys.exit(f"Unknown command: {command}")
-    if not url:
+    if command == "alert":
+        with urllib.request.urlopen(JOBS_URL, timeout=30) as r:
+            url, date = last_date.pick(json.load(r), load(), datetime.now(IST).date(), SITE_PREFIX)
+    elif not url:
         with urllib.request.urlopen(JOBS_URL, timeout=30) as r:
             url = pick(json.load(r), load(), datetime.now(IST).date())
     print(f"Chuna: {url}" if url else "Koi nayi post nahi jiski reel baaki ho.")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
-        fh.write(f"post_url={url}\n")
+        fh.write(f"post_url={url}\nlast_date={date}\n")
 
 
 if __name__ == "__main__":
