@@ -79,3 +79,4 @@ Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
 - 2026-12-25: Backup Stock का हर आधे घंटे वाला cron हटाया; अब cron रोज़ 1 बार (23:55 IST)। खाली time हर Run Job Bot के बाद भरा जाता है।
 - 2026-12-25: Title Doctor अब दिन में 4 बार चलता है (IST 05:53, 11:53, 17:53, 23:53)।
 - 2026-12-27: AI Agent जोड़ा (`ai-agent.yml`, कोड `ai-agent` रेपो में)। Telegram कमांड `/report`, `/run bk|techglow|quiz`। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
+- 2026-12-27: AI Agent का टॉपिक प्लान बंद; फ़ेल होने का कारण, YouTube token, Gemini और मिनट की जाँच जोड़ी।
