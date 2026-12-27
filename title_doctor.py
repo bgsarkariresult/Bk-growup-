@@ -65,13 +65,13 @@ def parse_time(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def youtube_client():
+def youtube_client(token_file=None):
     """YouTube client, या None अगर token में title बदलने की अनुमति न हो।"""
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from googleapiclient.discovery import build
 
-    creds = Credentials.from_authorized_user_file(TOKEN_FILE)
+    creds = Credentials.from_authorized_user_file(token_file or TOKEN_FILE)
     creds.refresh(Request())
     info = requests.get("https://oauth2.googleapis.com/tokeninfo",
                         params={"access_token": creds.token}, timeout=15).json()

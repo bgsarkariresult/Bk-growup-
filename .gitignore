@@ -5,4 +5,6 @@ __pycache__/
 models/
 token.json
 client_secrets.json
+token_shorts.json
+client_secrets_shorts.json
 bot_outputs/

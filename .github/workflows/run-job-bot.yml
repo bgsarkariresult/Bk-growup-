@@ -54,7 +54,12 @@ jobs:
         env:
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+          YT_CLIENT_1: ${{ secrets.YT_CLIENT_1 }}
+          YT_TOKEN_1: ${{ secrets.YT_TOKEN_1 }}
         run: |
+          # Shorts 2nd channel ke liye (secret na ho to file khali rahegi)
+          printf '%s' "$YT_CLIENT_1" > client_secrets_shorts.json
+          printf '%s' "$YT_TOKEN_1" > token_shorts.json
           printf '%s' "$YOUTUBE_CLIENT_SECRET" > client_secrets.json
           printf '%s' "$YOUTUBE_TOKEN" > token.json
 

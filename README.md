@@ -61,7 +61,7 @@
 स्क्रिप्ट: Gemini (3 keys, मॉडल क्रम `GEMINI_MODELS`: `gemini-3.5-flash-lite` → `gemini-3.1-flash-lite` → `gemini-3.6-flash`) → Groq → g4f।
 
 Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
-`GEMINI_API_KEY_1/2/3`, `GROQ_API_KEY`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_TOKEN`, `BUFFER_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GH_PAT`
+`GEMINI_API_KEY_1/2/3`, `GROQ_API_KEY`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_TOKEN` (लंबे वीडियो, stock), `YT_CLIENT_1`, `YT_TOKEN_1` (Shorts वाला 2nd channel), `BUFFER_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `GH_PAT`
 (वैकल्पिक: `BUFFER_INSTAGRAM_CHANNEL_ID`, `BUFFER_OTHER_CHANNEL_IDS`)
 
 ## समस्या आए तो
@@ -88,3 +88,4 @@ Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
 - 2026-12-27: आखिरी तारीख अलर्ट reel जोड़ी (`last_date.py`)। तारीख `data/jobs.json` से, title और script की शुरुआत में। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
 - 2026-12-27: अच्छा चला वीडियो दोहराने वाला बॉट जोड़ा (`repost_winner.py`)। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
 - 2026-12-27: Title Doctor का 7 दिन वाला बदलाव अब सिर्फ़ रविवार (IST) को; 1, 24, 48 घंटे वाले पहले जैसे। नकली तारीखों से टेस्ट।
+- 2026-12-27: Shorts का YouTube upload 2nd channel पर (`YT_TOKEN_1`, `YT_CLIENT_1`); secret न हो तो पुराने channel पर, Telegram चेतावनी के साथ। Title Doctor, comment, repost और token जाँच दोनों channel पर। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।

@@ -30,6 +30,7 @@ jobs:
       - name: Reel दोहराओ
         env:
           TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN }}
+          YT_TOKEN_1: ${{ secrets.YT_TOKEN_1 }}
           GITHUB_TOKEN: ${{ github.token }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           BUFFER_INSTAGRAM_CHANNEL_ID: ${{ secrets.BUFFER_INSTAGRAM_CHANNEL_ID }}
@@ -40,6 +41,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           printf '%s' "$TOKEN_JSON" > token.json
+          printf '%s' "$YT_TOKEN_1" > token_shorts.json
           python repost_winner.py
 
       - name: रिकॉर्ड save करो

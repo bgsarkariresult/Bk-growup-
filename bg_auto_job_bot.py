@@ -61,10 +61,18 @@ SHORTS_MAX_WORDS_NO_CTA = 120  # jab CTA nahi hota (Result/Admit Card) tab scrip
 CTA_CONTENT_TYPES = ('vacancy',)  # WhatsApp CTA sirf Apply/Vacancy post par — Result/Admit Card par nahi
 
 
-def get_youtube_service():
+def get_youtube_service(queue='long'):
     """YouTube API OAuth Authentication Setup with Error Handling"""
     creds = None
-    token_file = 'token.json'
+    token_file, client_file = 'token.json', 'client_secrets.json'
+    if queue == 'shorts':
+        # Shorts 2nd channel par: workflow YT_TOKEN_1 / YT_CLIENT_1 se ye files banata hai.
+        if os.path.exists('token_shorts.json') and os.path.getsize('token_shorts.json'):
+            token_file = 'token_shorts.json'
+            if os.path.exists('client_secrets_shorts.json') and os.path.getsize('client_secrets_shorts.json'):
+                client_file = 'client_secrets_shorts.json'
+        else:
+            send_telegram("⚠️ YT_TOKEN_1 secret nahi mila, Shorts purane channel par ja rahi hai.")
    
     try:
         if os.path.exists(token_file):
@@ -74,10 +82,10 @@ def get_youtube_service():
             if creds and creds.expired and creds.refresh_token:
                 creds.refresh(Request())
             else:
-                if not os.path.exists('client_secrets.json'):
+                if not os.path.exists(client_file):
                     print("❌ Error: 'client_secrets.json' file missing in folder.")
                     return None
-                flow = InstalledAppFlow.from_client_secrets_file('client_secrets.json', SCOPES)
+                flow = InstalledAppFlow.from_client_secrets_file(client_file, SCOPES)
                 creds = flow.run_local_server(port=0)
                
             with open(token_file, 'w') as token:
@@ -1210,7 +1218,7 @@ def upload_to_youtube(video_path, title, description, tags, thumbnail_path=None,
     if privacy not in ("public", "unlisted", "private"):
         privacy = "unlisted"
     print(f"📤 Uploading Video to YouTube as {privacy.upper()}...")
-    youtube = get_youtube_service()
+    youtube = get_youtube_service(queue)
     if not youtube:
         print("⚠️ YouTube Upload Skipped.")
         return None

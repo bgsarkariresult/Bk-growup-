@@ -16,6 +16,7 @@ import title_doctor
 
 STATE_FILE = Path("repost_state.json")
 TITLES_FILE = Path("title_state.json")
+SHORTS_TOKEN = Path("token_shorts.json")
 MIN_AGE, MAX_AGE = timedelta(days=2), timedelta(days=6)
 MIN_VIEWS = 100
 
@@ -64,7 +65,17 @@ def main():
         return
     minimum = int(os.environ.get("REPOST_MIN_VIEWS") or MIN_VIEWS)
     state = load(STATE_FILE)
-    best = winners(title_doctor.recent_videos(youtube), state, datetime.now(timezone.utc), minimum)
+    videos = title_doctor.recent_videos(youtube)
+    # Shorts वाला 2nd channel (YT_TOKEN_1)
+    if SHORTS_TOKEN.exists() and SHORTS_TOKEN.stat().st_size:
+        try:
+            second = title_doctor.youtube_client(str(SHORTS_TOKEN))
+            if second:
+                videos += title_doctor.recent_videos(second)
+        except Exception as e:  # noqa: BLE001
+            print("2nd channel नहीं पढ़ पाया:", type(e).__name__)
+    videos = list({v["id"]: v for v in videos}.values())
+    best = winners(videos, state, datetime.now(timezone.utc), minimum)
     if not best:
         print(f"{minimum}+ views वाला कोई नया वीडियो नहीं")
         return

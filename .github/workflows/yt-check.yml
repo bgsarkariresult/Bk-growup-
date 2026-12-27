@@ -12,6 +12,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      HAS_SHORTS: ${{ secrets.YT_TOKEN_1 != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,3 +26,9 @@ jobs:
         env:
           YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      - name: Shorts channel (YT_TOKEN_1)
+        if: ${{ !cancelled() && env.HAS_SHORTS == 'true' }}
+        run: python yt_check.py
+        env:
+          YOUTUBE_TOKEN: ${{ secrets.YT_TOKEN_1 }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YT_CLIENT_1 }}
