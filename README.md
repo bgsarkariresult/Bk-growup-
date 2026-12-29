@@ -90,3 +90,4 @@ Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
 - 2026-12-27: Title Doctor का 7 दिन वाला बदलाव अब सिर्फ़ रविवार (IST) को; 1, 24, 48 घंटे वाले पहले जैसे। नकली तारीखों से टेस्ट।
 - 2026-12-27: Shorts का YouTube upload 2nd channel पर (`YT_TOKEN_1`, `YT_CLIENT_1`); secret न हो तो पुराने channel पर, Telegram चेतावनी के साथ। Title Doctor, comment, repost और token जाँच दोनों channel पर। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
 - 2026-12-29: Title Doctor अब "Test & Compare" वाले वीडियो को छोड़कर आगे बढ़ता है (पहले पूरा रन fail होता था)।
+- 2026-12-29: Shorts पर YouTube custom thumbnail लगाना बंद (दूसरे channel पर 403 आता था, 18 बार कोशिश होती थी)। लंबे वीडियो का thumbnail पहले जैसा।

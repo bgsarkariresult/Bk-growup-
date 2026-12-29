@@ -1270,7 +1270,8 @@ def upload_to_youtube(video_path, title, description, tags, thumbnail_path=None,
         if slot:
             yt_schedule.mark_used(queue, slot)
             send_telegram(f"⏰ Video {yt_schedule.label(slot)} par public hogi (tab tak private):\n{title}")
-        if thumbnail_path and os.path.exists(thumbnail_path):
+        # Shorts par custom thumbnail nahi lagate (feed me dikhta nahi, 2nd channel par 403 aata tha)
+        if queue != 'shorts' and thumbnail_path and os.path.exists(thumbnail_path):
             set_youtube_thumbnail(youtube, video_id, thumbnail_path)
         return f"https://youtu.be/{video_id}"
     except Exception as e:
