@@ -89,3 +89,4 @@ Secrets (Settings → Secrets → Actions), सिर्फ़ नाम:
 - 2026-12-27: अच्छा चला वीडियो दोहराने वाला बॉट जोड़ा (`repost_winner.py`)। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
 - 2026-12-27: Title Doctor का 7 दिन वाला बदलाव अब सिर्फ़ रविवार (IST) को; 1, 24, 48 घंटे वाले पहले जैसे। नकली तारीखों से टेस्ट।
 - 2026-12-27: Shorts का YouTube upload 2nd channel पर (`YT_TOKEN_1`, `YT_CLIENT_1`); secret न हो तो पुराने channel पर, Telegram चेतावनी के साथ। Title Doctor, comment, repost और token जाँच दोनों channel पर। नकली डेटा से टेस्ट; असली रन पर जाँच बाकी।
+- 2026-12-29: Title Doctor अब "Test & Compare" वाले वीडियो को छोड़कर आगे बढ़ता है (पहले पूरा रन fail होता था)।
